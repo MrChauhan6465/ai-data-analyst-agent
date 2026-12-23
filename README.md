@@ -9,7 +9,7 @@
 
 **Live demo:** _Coming soon — Streamlit Community Cloud link will be added here._  
 **Repository:** https://github.com/MrChauhan6465/ai-data-analyst-agent  
-**Built by:** [Vijaykumar Chauhan](https://www.linkedin.com/in/vijaykumarchauhan/) — Data Analyst transitioning to Data Scientist
+**Built by:** [Vijaykumar Chauhan](https://www.linkedin.com/in/vijaykumarchauhan/) — Data Analyst & Data Science
 
 > **The differentiator:** this is not a chart generator that sums every numeric
 > column. It detects what each measure *means* — flows are summed, rates and
@@ -331,7 +331,7 @@ See [`ROADMAP.md`](ROADMAP.md) for the learning plan and interview preparation,
 ## Author
 
 **Vijaykumar Chauhan**  
-Data Analyst at Arcadia · Python · SQL · Machine Learning · Power BI  
+Data Analyst & Data Science at Arcadia · Python · SQL · Machine Learning · Power BI  
 [LinkedIn](https://www.linkedin.com/in/vijaykumarchauhan/) ·
 [GitHub](https://github.com/MrChauhan6465)
 
