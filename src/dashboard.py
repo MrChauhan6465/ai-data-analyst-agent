@@ -1,0 +1,1168 @@
+"""Dashboard planning: KPIs, auto chart selection, bullet insights.
+
+Pure Pandas (no Streamlit) so the dashboard layout is unit-testable.
+The agent ANALYZES the uploaded data first and decides:
+- which KPI cards matter (main measure, profit/margin, quantity, dates),
+- how many charts the data supports (trend + one breakdown per sensible
+  category column + profit/quantity views; typically 5-9 charts),
+- which chart type fits each breakdown FIRST (donut for share of a
+  whole with few groups, bar for ranking, line for time), while the UI
+  still lets the user switch every chart to another type.
+
+Identifier columns (order_id etc.) are never charted as categories.
+"""
+from __future__ import annotations
+
+import pandas as pd
+
+from src.analyzer import (category_data, category_priority, currency_info,
+                          currency_symbol, data_definitions,
+                          default_aggregation, entity_trend_data,
+                          format_compact, format_number, growth_summary,
+                          insights, is_binary_measure, is_id_like,
+                          latest_value, measure_kind, period_coverage,
+                          pick_measure, plural_label, pretty_label, profile,
+                          trend_data,
+                          weighted_discount, _entity_col)
+from src.charts import best_fit_chart_type, chart_subtitle
+
+MAX_CHARTS = 12
+MAX_GROUPS = 50
+
+# Columns whose breakdown answers "share of the whole" (donut/pie first)
+# vs "who ranks highest" (bar first).
+_SHARE_HINTS = ("region", "category", "payment", "channel", "status",
+                "priority", "type", "segment", "zone", "state", "country",
+                "gender", "department", "team")
+_RANKING_HINTS = ("product", "salesperson", "seller", "customer",
+                  "employee", "store", "branch", "item", "sku", "name",
+                  "agent", "city")
+
+
+def _find_numeric(prof, hints: list[str]) -> str | None:
+    return next((c for c in prof.numeric_cols
+                 if any(h in c.lower() for h in hints)), None)
+
+
+def purpose_for(column: str) -> str:
+    name = column.lower()
+    if any(h in name for h in _RANKING_HINTS):
+        return "ranking"
+    if any(h in name for h in _SHARE_HINTS):
+        return "share"
+    return "ranking"
+
+
+def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
+    """Six stakeholder KPI cards, varied measures, Indian grouping.
+
+    Orders/records, total sales, total profit, margin, average order
+    value, average discount (quantity/date only as fallbacks — date
+    range belongs in the subtitle, not a KPI card).
+    """
+    prof = profile(df)
+    measure = pick_measure(df, prof)
+    order_id = next((c for c in prof.id_cols if "order" in c.lower()), None)
+    has_order_id = order_id is not None
+    order_count = (int(df[order_id].nunique(dropna=True))
+                   if order_id else len(df))
+    def card(label, raw, percent=False, unit="", help_text=None):
+        exact = (f"{raw:.1f}%" if percent else format_number(raw))
+        if unit and not percent:
+            exact = f"{exact} {unit}"
+        # Compact display prevents Streamlit metric truncation;
+        # exact value stays in help/definitions.
+        value = exact if percent else format_compact(raw)
+        if unit and not percent:
+            value = f"{value} {unit}"
+        return {"label": label, "value": value,
+                "exact": exact,
+                "help": help_text or f"Exact: {exact}"}
+
+    def enrich(cards):
+        """Fill thin KPI rows from whatever the data actually has.
+
+        Ticket/ops files used to show only Records + success rate.
+        Generic additions, in stakeholder order: failure count for a
+        binary outcome, distinct customers, latest-month volume
+        (partial month labelled in the card title itself, previous
+        month in help), CSAT/resolution-style averages, high-priority
+        share, top-category share. Nothing is invented: every card
+        needs its column present in this file.
+        """
+        if len(cards) >= 6:
+            return cards[:6]
+        labels = {c["label"].lower() for c in cards}
+        if measure and is_binary_measure(df, measure):
+            vals = pd.to_numeric(df[measure], errors="coerce").dropna()
+            failures = int((vals == 0).sum())
+            label = f"{pretty_label(measure)} failures"
+            if label.lower() not in labels and len(vals):
+                cards.append(card(
+                    label, failures,
+                    help_text=(f"{format_number(failures)} of "
+                               f"{format_number(len(vals))} records "
+                               f"({failures / len(vals) * 100:.1f}%) "
+                               "did not meet the outcome.")))
+        if len(cards) < 6:
+            entity = next(
+                (c for c in prof.id_cols + prof.categorical_cols
+                 if any(h in c.lower() for h in
+                        ("customer", "client", "user", "account",
+                         "member", "patient", "student"))
+                 and 1 < df[c].nunique(dropna=True) < len(df)), None)
+            if entity:
+                label = f"Distinct {pretty_label(entity)}"
+                if label.lower() not in labels:
+                    cards.append(card(label,
+                                      int(df[entity].nunique(dropna=True))))
+        if len(cards) < 6 and prof.date_cols:
+            dates = pd.to_datetime(df[prof.date_cols[0]],
+                                   errors="coerce").dropna()
+            if len(dates):
+                counts = dates.dt.to_period("M").value_counts().sort_index()
+                if len(counts) >= 2:
+                    period, count = counts.index[-1], int(counts.iloc[-1])
+                    prev_period, prev_count = (counts.index[-2],
+                                               int(counts.iloc[-2]))
+                    coverage = period_coverage(df)
+                    last = coverage.get("last") or {}
+                    partial = bool(last.get("partial")
+                                   and last.get("period") == str(period))
+                    label = (f"Records in {period}"
+                             + (" (partial)" if partial else ""))
+                    help_text = (
+                        f"Previous month {prev_period}: "
+                        f"{format_number(prev_count)} records."
+                        + (f" {last['note'].capitalize()} — volume is "
+                           "not directly comparable with the full "
+                           "previous month; compare rates, or volume "
+                           "per day." if partial else ""))
+                    if label.lower() not in labels:
+                        cards.append(card(label, count,
+                                          help_text=help_text))
+        if len(cards) < 6:
+            for col in prof.numeric_cols:
+                if len(cards) >= 6 or col == measure:
+                    continue
+                if any(h in col.lower() for h in
+                       ("csat", "satisfaction", "resolution",
+                        "response time", "handle time", "wait",
+                        "sla", "rating")):
+                    label = f"Average {pretty_label(col)}"
+                    if label.lower() not in labels:
+                        cards.append(card(
+                            label, float(df[col].mean()),
+                            help_text=(f"Mean of {pretty_label(col)} "
+                                       f"over {format_number(len(df))} "
+                                       "records.")))
+        if len(cards) < 6:
+            priority = next((c for c in prof.categorical_cols
+                             if "priority" in c.lower()), None)
+            if priority:
+                vals = df[priority].dropna().astype(str).str.lower()
+                high = vals.isin(["high", "urgent", "critical",
+                                  "p1", "highest"])
+                if len(vals) and high.any():
+                    cards.append(card(
+                        "High priority share",
+                        float(high.mean() * 100), percent=True,
+                        help_text=(f"{format_number(int(high.sum()))} of "
+                                   f"{format_number(len(vals))} records "
+                                   f"are high priority in "
+                                   f"{pretty_label(priority)}.")))
+        if len(cards) < 6:
+            cats = [c for c in prof.categorical_cols
+                    if c not in prof.id_cols
+                    and 1 < df[c].nunique(dropna=True) <= 50
+                    and "currency" not in c.lower()
+                    and "source" not in c.lower()]
+            cats.sort(key=category_priority)
+            if cats:
+                top = df[cats[0]].dropna().astype(str).value_counts()
+                if len(top):
+                    label = f"Top {pretty_label(cats[0])} share"
+                    if label.lower() not in labels:
+                        cards.append(card(
+                            label, float(top.iloc[0] / top.sum() * 100),
+                            percent=True,
+                            help_text=(f"'{top.index[0]}' is "
+                                       f"{top.iloc[0] / top.sum() * 100:.1f}% "
+                                       f"of records "
+                                       f"({format_number(int(top.iloc[0]))} "
+                                       f"of {format_number(int(top.sum()))}).")))
+        return cards[:6]
+
+    cards = [card("Orders" if has_order_id else "Records", order_count)]
+    try:
+        from src.domain_analytics import domain_analysis
+        _domain = domain_analysis(df)
+    except Exception:
+        _domain = {"ok": False}
+    if _domain.get("ok") and _domain.get("kpis"):
+        _dkpis = _domain["kpis"]
+        _unit_for = {
+            "avg_temperature": _dkpis.get("temperature_unit", ""),
+            "max_temperature": _dkpis.get("temperature_unit", ""),
+            "min_temperature": _dkpis.get("temperature_unit", ""),
+            "avg_rainfall_per_record": _dkpis.get("rainfall_unit", ""),
+            "max_rainfall_record": _dkpis.get("rainfall_unit", ""),
+            "avg_wind_speed": _dkpis.get("wind_speed_unit", ""),
+            "max_wind_speed": _dkpis.get("wind_speed_unit", ""),
+            "avg_pressure": _dkpis.get("pressure_unit", ""),
+        }
+        for _key, _val in _dkpis.items():
+            if len(cards) >= 6 or _val is None:
+                continue
+            if str(_key) in ("records", "respondents", "locations",
+                             "text_records", "nps_scale", "hottest_at",
+                             "peak_date") \
+                    or str(_key).endswith("_unit"):
+                continue  # Records card / unit metadata, not a KPI
+            _label = pretty_label(str(_key))
+            _help = None
+            if _key == "nps":
+                _label = "NPS (-100 to +100)"
+                _help = ("NPS = % promoters (9–10) − % detractors "
+                         "(0–6); passives (7–8) excluded. Not a "
+                         "percent and not the average 0–10 score.")
+            elif _key == "avg_nps_score":
+                _label = "Average NPS response (0–10)"
+                _help = ("Mean of the 0–10 recommend answers; NPS "
+                         "itself is promoters − detractors.")
+            elif _key == "max_drawdown_pct":
+                _label = "Deepest max drawdown"
+                _help = ("Worst peak-to-trough fall of the deepest-"
+                         "drawdown symbol.")
+            if isinstance(_val, (int, float)) and not isinstance(_val, bool):
+                _unit = _unit_for.get(str(_key), "")
+                if "not stated" in str(_unit):
+                    _unit = ""
+                    _help = _help or "Unit not stated in file."
+                cards.append(card(_label, float(_val),
+                                  percent="_pct" in str(_key),
+                                  unit=_unit, help_text=_help))
+            elif isinstance(_val, str) and len(_val) <= 24:
+                cards.append({"label": _label, "value": _val,
+                              "exact": _val, "help": _val})
+        if len(cards) >= 3:
+            return enrich(cards)
+    _kind = measure_kind(df, measure) if measure else "flow"
+    if measure and _kind in ("level", "rate", "cumulative"):
+        # Temperature/close/satisfaction/cumulative cases: average or
+        # latest + range, never a summed total.
+        if _kind == "cumulative":
+            _latest = latest_value(df, measure,
+                                   entity=_entity_col(df, prof))
+            if _latest is not None:
+                cards.append(card(f"Latest {pretty_label(measure)}",
+                                  _latest))
+        else:
+            cards.append(card(f"Average {pretty_label(measure)}",
+                              float(df[measure].mean())))
+        cards.append(card(f"Highest {pretty_label(measure)}",
+                          float(df[measure].max())))
+        cards.append(card(f"Lowest {pretty_label(measure)}",
+                          float(df[measure].min())))
+        # Other measures, kind-correct, up to six cards.
+        for col in prof.numeric_cols:
+            if len(cards) >= 6 or col == measure:
+                continue
+            _k = measure_kind(df, col)
+            if _k == "flow":
+                cards.append(card(f"Total {pretty_label(col)}",
+                                  float(df[col].sum())))
+            elif _k == "binary":
+                cards.append(card(f"{pretty_label(col)} rate",
+                                  float(df[col].mean() * 100),
+                                  percent=True))
+            elif _k == "cumulative":
+                _lat = latest_value(df, col, entity=_entity_col(df, prof))
+                if _lat is not None:
+                    cards.append(card(f"Latest {pretty_label(col)}", _lat))
+            else:
+                cards.append(card(f"Average {pretty_label(col)}",
+                                  float(df[col].mean())))
+        _sym = currency_symbol(df)
+        if _sym:
+            for _c in cards:
+                if any(h in _c["label"].lower() for h in
+                       ("sales", "profit", "revenue", "amount", "price",
+                        "salary", "cost", "fees", "close")) \
+                        and not str(_c["value"]).startswith(_sym) \
+                        and not str(_c["value"]).endswith("%"):
+                    _c["value"] = _sym + str(_c["value"])
+                    _c["exact"] = _sym + str(_c["exact"])
+        return enrich(cards)
+    if measure and not is_binary_measure(df, measure):
+        _money = any(h in measure.lower() for h in
+                     ("sales", "profit", "price", "salary", "amount",
+                      "revenue", "cost", "fees"))
+        _currency = currency_info(df)
+        _unit = _currency["label"] if _money else ""
+        _symbol = {"INR": "₹", "USD": "$", "EUR": "€", "GBP": "£"}.get(
+            _currency.get("code") or "", "")
+        _card = card(f"Total {pretty_label(measure)}",
+                     float(df[measure].sum()))
+        if _symbol:
+            _card["value"] = _symbol + _card["value"]
+            _card["exact"] = _symbol + _card["exact"]
+        if _unit:
+            _card["help"] += f" · {_unit}"
+        cards.append(_card)
+    profit = _find_numeric(prof, ["profit"])
+    if profit and profit != measure:
+        _pcard = card(f"Total {pretty_label(profit)}",
+                      float(df[profit].sum()))
+        _psymbol = {"INR": "₹", "USD": "$", "EUR": "€", "GBP": "£"}.get(
+            currency_info(df).get("code") or "", "")
+        if _psymbol:
+            _pcard["value"] = _psymbol + _pcard["value"]
+            _pcard["exact"] = _psymbol + _pcard["exact"]
+            _pcard["help"] += f" · {currency_info(df)['label']}"
+        cards.append(_pcard)
+        if measure and df[measure].sum():
+            margin = df[profit].sum() / df[measure].sum() * 100
+            cards.append(card("Profit margin", margin, percent=True))
+    if measure and order_count:
+        _vals = set(pd.to_numeric(df[measure], errors="coerce")
+                    .dropna().unique())
+        if _vals and _vals <= {0, 1}:
+            # Binary outcome (e.g. rca_correct): rate %, not "average 0.94".
+            cards.append(card(f"{pretty_label(measure)} rate",
+                              float(df[measure].mean() * 100),
+                              percent=True))
+        else:
+            cards.append(card("Avg order value" if has_order_id
+                              else f"Average {pretty_label(measure)}",
+                              float(df[measure].sum() / order_count)))
+    _wd, _weighted = weighted_discount(df)
+    if _wd is not None:
+        cards.append(card("Weighted avg discount" if _weighted
+                          else "Avg discount", _wd, percent=True))
+    quantity = _find_numeric(prof, ["quantity", "qty", "units"])
+    if quantity and quantity != measure and len(cards) < 6:
+        cards.append(card(f"Total {pretty_label(quantity)}",
+                          float(df[quantity].sum())))
+    # Generic domains (HR/hospital/education): rate + level KPIs so
+    # cards are not just Records/Total/Average of one measure.
+    for col in prof.numeric_cols:
+        if len(cards) >= 6:
+            break
+        if col == measure:
+            continue
+        vals = set(df[col].dropna().unique())
+        if vals and vals <= {0, 1}:
+            cards.append(card(f"{pretty_label(col)} rate",
+                              float(df[col].mean() * 100), percent=True))
+    for col in prof.numeric_cols:
+        if len(cards) >= 6:
+            break
+        if col == measure:
+            continue
+        tokens = set(col.lower().replace("_", " ").split())
+        if tokens & {"rating", "score", "marks", "age", "satisfaction",
+                     "attendance", "temperature"}:
+            cards.append(card(f"Average {pretty_label(col)}",
+                              float(df[col].mean())))
+    _sym = currency_symbol(df)
+    if _sym:
+        for _c in cards:
+            if any(h in _c["label"].lower() for h in ("sales","profit","revenue","amount","order value","price","salary","cost","fees")) and not str(_c["value"]).startswith(_sym) \
+                        and not str(_c["value"]).endswith("%"):
+                _c["value"] = _sym + str(_c["value"]); _c["exact"] = _sym + str(_c["exact"])
+    return enrich(cards)
+
+
+# Operational / low-value breakdowns: useful as filters, not headline
+# charts. They only appear when the user asks for many charts.
+_OPERATIONAL_HINTS = ("ship mode", "shipping", "country", "postal",
+                      "source", "status", "notes", "remark", "comment",
+                      "email", "phone")
+_AUTO_CHARTS = 8
+
+
+def dashboard_charts(df: pd.DataFrame,
+                     chart_count: int | None = None) -> list[dict]:
+    """Stakeholder chart set: varied measures, no repetition.
+
+    Auto = up to 8 charts answering different questions:
+    trend (sales over time), sales share by main category, profit by
+    category, profit margin % by category, sales by next breakdown
+    (region/segment), average discount % (or quantity), top ranking
+    (sub-category/state/product), orders by segment/channel.
+    Asking for more charts adds quantity/state/ship-mode/monthly-profit
+    extras; asking for fewer keeps the highest-priority ones.
+    Each spec carries aggregation + value_format so the Streamlit UI
+    and the HTML export compute the SAME numbers when filtered.
+    """
+    prof = profile(df)
+    measure = pick_measure(df, prof)
+    profit = _find_numeric(prof, ["profit"])
+    quantity = _find_numeric(prof, ["quantity", "qty", "units"])
+    discount = _find_numeric(prof, ["discount"])
+    charts: list[dict] = []
+    seen: set[tuple] = set()
+    limit = _AUTO_CHARTS if chart_count is None else max(
+        1, min(chart_count, MAX_CHARTS))
+    # When user explicitly asks for >8, extras may fill up to that.
+    hard_limit = MAX_CHARTS if chart_count is not None else _AUTO_CHARTS
+
+    categories = [c for c in prof.categorical_cols
+                  if c not in prof.id_cols and not is_id_like(c)
+                  and 1 < df[c].nunique() <= MAX_GROUPS]
+    categories.sort(key=category_priority)
+    main = categories[0] if categories else None
+    meaningful = [c for c in categories
+                  if not any(h in c.lower() for h in _OPERATIONAL_HINTS)]
+    # One consistent order for the main category across every chart
+    # (by main measure), so colors/positions do not swap between
+    # sales, profit, margin and discount views.
+    main_order = []
+    if main and measure:
+        _main_data = category_data(df, category=main, measure=measure,
+                                   top_n=MAX_GROUPS)
+        if not _main_data.empty:
+            main_order = [str(v) for v in _main_data[main].tolist()]
+
+    def _measure_core(col):
+        tokens = str(col or "").lower().replace("_", " ").split()
+        drop = {"new", "total", "latest", "cumulative", "daily",
+                "monthly", "avg", "average", "sum", "count"}
+        return " ".join(t for t in tokens if t not in drop)
+
+    def add(title, data, x, kind, purpose, reason, chart_measure=None,
+            group_by=None, aggregation="sum", denominator=None,
+            value_format="number", auto=True, subtitle=None,
+            has_other=False, y_values=None, series_entity=None):
+        key = (chart_measure or measure, group_by, aggregation)
+        cap = limit if auto else hard_limit
+        if data is None or data.empty or key in seen or len(charts) >= cap:
+            return
+        # Near-duplicate guard: 'New Deaths by State' and 'Latest
+        # Total Deaths by State' tell the same story twice (flow vs
+        # its own cumulative). Keep the first, skip the twin — the
+        # slot goes to a different measure instead.
+        _new_measure = chart_measure or measure
+        if group_by and group_by != "__month__" and _new_measure:
+            for _existing in charts:
+                _old_measure = _existing.get("measure")
+                if _existing.get("group_by") != group_by \
+                        or not _old_measure \
+                        or _measure_core(_old_measure) \
+                        != _measure_core(_new_measure):
+                    continue
+                if {measure_kind(df, _old_measure),
+                        measure_kind(df, _new_measure)} \
+                        == {"cumulative", "flow"}:
+                    return
+        seen.add(key)
+        if y_values:
+            data = data.copy()
+            for _col in y_values:
+                if _col in data.columns:
+                    data[_col] = data[_col].round(2)
+        if "value" in data.columns:
+            data = data.copy()
+            # Percent to 0.1 point, money/count to whole units;
+            # levels/rates (temperature, satisfaction, close) keep
+            # decimals — rounding 30.4°C and 29.6°C both to 30
+            # would erase the difference the chart exists to show.
+            if value_format == "percent":
+                data["value"] = data["value"].apply(
+                    lambda v: float(f"{float(v):.1f}"))
+            elif aggregation in ("mean", "last", "median") or \
+                    float(data["value"].abs().max() or 0) < 100:
+                data["value"] = data["value"].round(2)
+            else:
+                data["value"] = data["value"].round(0)
+        _measure = chart_measure or measure
+        _breakdown = (prof.date_cols[0] if group_by == "__month__"
+                      and prof.date_cols else group_by)
+        _subtitle = subtitle or chart_subtitle(
+            measure=_measure, breakdown=_breakdown,
+            aggregation=aggregation, kind=kind, groups=len(data),
+has_other=has_other,
+            value_format=value_format, denominator=denominator)
+        charts.append({
+            "title": title, "subtitle": _subtitle,
+            "data": data, "x": x, "y": y_values or "value",
+            "series_entity": series_entity,
+            "kind": kind, "purpose": purpose,
+            "default_chart": best_fit_chart_type(
+                kind, data=data, x=x, y=y_values or "value",
+                purpose=purpose, value_format=value_format),
+            # reason kept for export/back-compat = the subtitle the
+            # stakeholder actually reads (never a wrong 'share' claim
+            # on an average/latest chart).
+            "reason": _subtitle, "measure": _measure,
+            "group_by": group_by, "aggregation": aggregation,
+            "denominator": denominator, "value_format": value_format,
+            "entity": (_entity_col(df, prof)
+                       if aggregation == "last"
+                       and group_by == "__month__" else None),
+            "combine": ("sum" if measure_kind(
+                df, chart_measure or measure) == "cumulative"
+                or "balance" in str(chart_measure or measure).lower()
+                else "mean"),
+            "axis_label": (f"{pretty_label(chart_measure or measure)}"
+                           + (" %" if value_format == "percent"
+                              and "(%)" not in pretty_label(
+                                  chart_measure or measure) else
+                              (f" ({currency_info(df)['code']})"
+                               if currency_info(df).get("code") else "")
+                              if any(h in str(chart_measure or measure).lower()
+                                     for h in ("sales", "profit", "price",
+                                               "salary", "amount", "close",
+                                               "revenue", "cost", "fees"))
+                              else "")),
+        })
+
+    def breakdown(col, col_measure, agg="sum", denominator=None, top_n=10,
+                  purpose=None, icon="🏆", title=None, reason=None,
+                  value_format="number", auto=True, include_other=False,
+                  order=None):
+        if not col or not col_measure:
+            return
+        if agg == "sum" and measure_kind(df, col_measure) != "flow":
+            agg = default_aggregation(df, col_measure)
+        if agg in ("mean", "last", "max", "min"):
+            purpose = "ranking"  # averages/latest are not shares
+        data = category_data(df, category=col, measure=col_measure,
+                             top_n=top_n, agg=agg, denominator=denominator,
+                             include_other=include_other, order=order)
+        groups = int(df[col].nunique())
+        purpose = purpose or purpose_for(col)
+        if title is None:
+            prefix = f"Top {top_n} " if groups > top_n else ""
+            title = (f"{icon} {prefix}{pretty_label(col)} by "
+                     f"{pretty_label(col_measure)}"
+                     if agg == "count" else
+                     f"{icon} {pretty_label(col_measure)} by "
+                     f"{pretty_label(col)}")
+            if agg == "mean":
+                title = (f"{icon} Average {pretty_label(col_measure)} "
+                         f"by {pretty_label(col)}")
+            if agg == "last":
+                title = (f"{icon} Latest {pretty_label(col_measure)} "
+                         f"by {pretty_label(col)}")
+            if agg in ("max", "min"):
+                title = (f"{icon} {'Highest' if agg == 'max' else 'Lowest'} "
+                         f"{pretty_label(col_measure)} "
+                         f"by {pretty_label(col)}")
+            if agg == "ratio":
+                title = f"{icon} Profit margin % by {pretty_label(col)}"
+        add(title, data, col, "category", purpose,
+            reason or ("Share of total." if purpose == "share"
+                       else "Ranking — who is ahead."),
+            chart_measure=col_measure, group_by=col, aggregation=agg,
+            denominator=denominator, value_format=value_format, auto=auto,
+            has_other=bool(include_other and groups > top_n))
+
+    # Binary KPI (rca_correct/sla_met): rates, never summed counts.
+    if measure and is_binary_measure(df, measure):
+        if prof.date_cols:
+            work = df.copy()
+            work[prof.date_cols[0]] = pd.to_datetime(
+                work[prof.date_cols[0]], errors="coerce")
+            monthly = (work.dropna(subset=[prof.date_cols[0]])
+                       .groupby(work[prof.date_cols[0]].dt.to_period("M"))
+                       [measure].mean() * 100)
+            trend = monthly.rename("value").reset_index()
+            trend[trend.columns[0]] = trend[trend.columns[0]].astype(str)
+            _cov = period_coverage(df)
+            _partial = (f" · {_cov['note']} — rate is per record, "
+                        "but its volume is not a full month"
+                        if _cov["note"] else "")
+            add(f"📈 Monthly {pretty_label(measure)} rate %", trend,
+                trend.columns[0], "trend", "trend",
+                "Rate over time — volume changes do not fake a rise.",
+                group_by="__month__", aggregation="mean",
+                value_format="percent",
+                subtitle=(f"Monthly {pretty_label(measure)} rate % · "
+                          f"{len(trend)} months · rate over time, "
+                          "volume does not fake a rise" + _partial))
+        for col in meaningful[:3]:
+            data = (df.groupby(col)[measure].mean() * 100) \
+                .rename("value").reset_index() \
+                .sort_values("value", ascending=False)
+            add(f"📊 {pretty_label(measure)} rate % by {pretty_label(col)}",
+                data, col, "category", "ranking",
+                "Success rate per group, not summed 1s.",
+                group_by=col, aggregation="mean", value_format="percent")
+        if main:
+            breakdown(main, measure, agg="count", purpose="share",
+                      icon="🧾", include_other=True,
+                      title=f"🧾 Records by {pretty_label(main)}",
+                      reason="Volume behind each rate.")
+        return charts[:limit] if chart_count is not None else charts
+
+    # 1) Trend (cohort dates get a count-by-cohort chart instead)
+    from src.analyzer import is_cohort_date
+    if prof.date_cols and is_cohort_date(prof.date_cols[0]):
+        _work = df.copy()
+        _work[prof.date_cols[0]] = pd.to_datetime(
+            _work[prof.date_cols[0]], errors="coerce")
+        _cohort = (_work.dropna(subset=[prof.date_cols[0]])
+                   .groupby(_work[prof.date_cols[0]].dt.to_period("M"))
+                   .size().rename("value").reset_index())
+        if not _cohort.empty:
+            _cohort[_cohort.columns[0]] = _cohort[
+                _cohort.columns[0]].astype(str)
+            add(f"📅 Records by {pretty_label(prof.date_cols[0])} month",
+                _cohort, _cohort.columns[0], "trend", "trend",
+                "Cohort size over time — measure totals by cohort "
+                "month would be misleading.",
+                group_by="__month__", aggregation="count",
+                subtitle="Cohort size by month · records starting in "
+                         "each month, not a measure trend")
+    trend = trend_data(df, measure=measure)
+    if not trend.empty:
+        trend = trend.copy()
+        trend[trend.columns[0]] = pd.to_datetime(
+            trend[trend.columns[0]]).dt.strftime("%Y-%m")
+        _tagg = default_aggregation(df, measure) if measure else "sum"
+        _tword = {"mean": "average ", "last": "latest ",
+                  "max": "highest ", "min": "lowest "}.get(_tagg, "")
+        _cov = period_coverage(df)
+        _partial = (f" · {_cov['note']} — not directly comparable "
+                    "with full months" if _cov["note"] else "")
+        # Level/rate/cumulative over repeating entities (close by
+        # symbol, temperature by city): one line per entity. A single
+        # line would silently average different entities' prices.
+        _entity_trend = entity_trend_data(df, measure,
+                                          aggregation=_tagg) \
+            if measure else None
+        if _entity_trend:
+            _ent = _entity_trend["entity"]
+            _names = _entity_trend["entities"]
+            add(f"📈 Monthly {_tword}{pretty_label(measure)} by "
+                f"{pretty_label(_ent)}",
+                _entity_trend["data"], "month", "trend", "trend",
+                "One line per entity.", group_by="__month__",
+                aggregation=_tagg, y_values=_names,
+                series_entity=_ent,
+                subtitle=(
+                    f"{_tword.capitalize() or 'Monthly '}"
+                    f"{pretty_label(measure)} per "
+                    f"{pretty_label(_ent)} each month · one line per "
+                    f"{pretty_label(_ent)} ({len(_names)}: "
+                    f"{', '.join(_names)}) · not averaged or summed "
+                    f"across {plural_label(_ent)} · "
+                    f"{len(_entity_trend['data'])} months" + _partial))
+        else:
+            # Single line: state exactly how entities were combined.
+            _ent = _entity_col(df, prof) if measure else None
+            _n_ent = int(df[_ent].nunique(dropna=True)) \
+                if _ent and _ent in df.columns else 0
+            _combine = ""
+            if _ent and _n_ent > 1:
+                if _tagg == "sum":
+                    _combine = (f" · summed across {_n_ent} "
+                                f"{pretty_label(_ent)} values")
+                elif _tagg == "last" and measure_kind(df, measure) \
+                        == "cumulative":
+                    _combine = (f" · latest per {pretty_label(_ent)}, "
+                                f"summed across {_n_ent} "
+                                f"{pretty_label(_ent)} values")
+                elif _tagg == "last":
+                    _combine = (f" · mean across {_n_ent} "
+                                f"{pretty_label(_ent)} values "
+                                "(latest value of each, averaged — "
+                                "not any single entity)")
+                elif _tagg == "mean":
+                    _combine = (f" · mean across {_n_ent} "
+                                f"{pretty_label(_ent)} values")
+            _subtitle = chart_subtitle(
+                measure=measure,
+                breakdown=prof.date_cols[0] if prof.date_cols else None,
+                aggregation=_tagg, kind="trend", groups=len(trend))
+            add(f"📈 Monthly {_tword}{pretty_label(measure)} trend",
+                trend, trend.columns[0], "trend", "trend",
+                "Direction over time.", group_by="__month__",
+                aggregation=_tagg,
+                subtitle=_subtitle + _combine + _partial)
+    # 2) Sales share by main category (Other keeps the whole honest)
+    if main and measure:
+        breakdown(main, measure, purpose="share", include_other=True,
+                  reason="Share of total.")
+    # 3) Profit by main category (bar: compare money, not share again)
+    if main and profit and profit != measure:
+        breakdown(main, profit, purpose="ranking", icon="💰",
+                  reason="Where the profit money comes from.",
+                  order=main_order)
+    # 4) Profit margin % by main category (efficiency, different story)
+    if main and profit and measure and profit != measure:
+        breakdown(main, profit, agg="ratio", denominator=measure,
+                  purpose="ranking", icon="📊", value_format="percent",
+                  reason="Profit per 100 of sales — efficiency, not size.",
+                  order=main_order)
+    # 5) Sales by next meaningful breakdown (region/segment/...)
+    second = next((c for c in meaningful if c != main), None)
+    if second and measure:
+        breakdown(second, measure,
+                  include_other=purpose_for(second) == "share",
+                  reason="Share of total." if purpose_for(second) == "share"
+                  else "Ranking — who is ahead.")
+    # 6) Average discount % by main category, else quantity volume
+    if main and discount:
+        # Stored as fraction (0.03) or percent (3): normalize to percent
+        # for display via a temporary scaled measure name is avoided by
+        # scaling the aggregated values when needed.
+        _series, _weighted = weighted_discount(df, group_by=main)
+        data = _series.rename("value").rename_axis(main).reset_index()
+        if main_order and not data.empty:
+            rank = {v: i for i, v in enumerate(main_order)}
+            data = data.sort_values(
+                by=main, key=lambda col: col.astype(str).map(
+                    lambda v: rank.get(v, len(rank))))
+        _label = "Weighted avg discount %" if _weighted else "Average discount %"
+        add(f"🏷️ {_label} by {pretty_label(main)}", data, main,
+            "category", "ranking",
+            ("Discount amount / gross value per group (large orders "
+             "count more)." if _weighted else
+             "Simple row-average discount per group."),
+            chart_measure=discount, group_by=main,
+            aggregation="weighted_mean" if _weighted else "mean",
+            value_format="percent")
+    elif main and quantity and quantity != measure:
+        breakdown(main, quantity, purpose="ranking", icon="📦",
+                  reason="Volume (units), next to money.")
+    # 7) Top ranking: sub-category / state / product / salesperson
+    ranking_col = next(
+        (c for c in meaningful
+         if c not in (main, second)
+         and any(h in c.lower() for h in
+                 ("sub category", "subcategory", "state", "product",
+                  "salesperson", "seller", "city"))), None)
+    if ranking_col and measure:
+        breakdown(ranking_col, measure, purpose="ranking",
+                  reason="Top contributors.")
+    # 8) Orders by segment/channel/payment (count, not money again)
+    count_col = next(
+        (c for c in meaningful
+         if c not in (main, second, ranking_col)
+         and any(h in c.lower() for h in
+                 ("segment", "channel", "payment", "type"))), None)
+    if count_col:
+        breakdown(count_col, measure, agg="count", purpose="share",
+                  icon="🧾", include_other=True,
+                  title=f"🧾 Orders by {pretty_label(count_col)}",
+                  reason="Order volume share.")
+    # Generic domains: only trend + 2 breakdowns is thin. Add varied
+    # measures (rate/level averages, other flows, counts) up to 6.
+    if main and len(charts) < 6:
+        for col in prof.numeric_cols:
+            if len(charts) >= 6 or col == measure:
+                continue
+            if measure_kind(df, col) == "cumulative" and not any(
+                    h in main.lower() for h in
+                    ("state", "symbol", "account", "city", "device",
+                     "region", "country")):
+                continue  # latest balance by category is nonsense
+            vals = set(df[col].dropna().unique())
+            binary = bool(vals) and vals <= {0, 1}
+            level = binary or measure_kind(df, col) != "flow"
+            if binary:
+                data = (df.groupby(main)[col].mean() * 100) \
+                    .rename("value").reset_index()
+                add(f"📊 {pretty_label(col)} rate % by {pretty_label(main)}",
+                    data, main, "category", "ranking",
+                    "Rate per group — where outcomes differ.",
+                    chart_measure=col, group_by=main,
+                    aggregation="mean", value_format="percent")
+            elif level:
+                breakdown(main, col, agg=default_aggregation(df, col),
+                          purpose="ranking", icon="📊",
+                          reason="Level per group (average/latest, "
+                                 "never summed).")
+            else:
+                breakdown(main, col, purpose="ranking", icon="📦",
+                          reason="Another flow measure per group.")
+        if len(charts) < 6 and measure:
+            breakdown(main, measure, agg="mean", purpose="ranking",
+                      icon="📊", reason="Average per group — size vs level.")
+            breakdown(main, measure, agg="count", purpose="share",
+                      icon="🧾", include_other=True,
+                      title=f"🧾 Records by {pretty_label(main)}",
+                      reason="Record volume share.")
+        if len(charts) < 6 and measure:
+            # Distribution (salary bands, marks bands): value counts of
+            # the measure itself — real variety for thin files.
+            vals = df[measure].dropna()
+            if len(vals) >= 10:
+                if vals.nunique() <= 12:
+                    dist = vals.value_counts().sort_index()
+                    data = pd.DataFrame(
+                        {"band": [format_number(v) for v in dist.index],
+                         "value": dist.values})
+                else:
+                    binned = pd.cut(vals, bins=8)
+                    dist = binned.value_counts().sort_index()
+                    data = pd.DataFrame(
+                        {"band": [f"{format_number(i.left)}–"
+                                  f"{format_number(i.right)}"
+                                  for i in dist.index],
+                         "value": dist.values})
+                add(f"📊 {pretty_label(measure)} distribution", data,
+                    "band", "category", "ranking",
+                    "How values spread — bands, not totals.",
+                    chart_measure=measure, group_by="band",
+                    aggregation="count")
+        for col in meaningful + [c for c in categories
+                                 if c not in meaningful]:
+            if len(charts) >= 6:
+                break
+            if col not in (main, second):
+                breakdown(col, measure, agg="count", purpose="share",
+                          icon="🧾", include_other=True,
+                          title=f"🧾 Records by {pretty_label(col)}",
+                          reason="Record volume share.")
+    # ---- Extras only when user asks for more than the auto set
+    if chart_count is not None and chart_count > _AUTO_CHARTS:
+        if main and quantity and quantity != measure:
+            breakdown(main, quantity, purpose="ranking", icon="📦",
+                      reason="Volume (units), next to money.", auto=False)
+        for col in categories:
+            if col in (main, second, ranking_col, count_col):
+                continue
+            if measure:
+                breakdown(col, measure, include_other=True, auto=False,
+                          reason="Extra breakdown (you asked for more charts).")
+        if profit and profit != measure:
+            monthly = trend_data(df, measure=profit)
+            if not monthly.empty:
+                monthly = monthly.copy()
+                monthly[monthly.columns[0]] = pd.to_datetime(
+                    monthly[monthly.columns[0]]).dt.strftime("%Y-%m")
+                add(f"💰 Monthly {pretty_label(profit)} trend", monthly,
+                    monthly.columns[0], "trend", "trend",
+                    "Monthly profit direction.", chart_measure=profit,
+                    group_by="__month__", auto=False)
+    return charts[:limit] if chart_count is not None else charts
+
+
+def dashboard_plan(df: pd.DataFrame,
+                   chart_count: int | None = None) -> dict:
+    """One-call dashboard plan: KPIs + charts + how the count was decided."""
+    charts = dashboard_charts(df, chart_count=chart_count)
+    auto_total = len(dashboard_charts(df))
+    return {
+        "definitions": data_definitions(df),
+        "qa_examples": qa_examples(df),
+        "kpis": dashboard_kpis(df),
+        "charts": charts,
+        "chart_count": len(charts),
+        "auto_chart_count": auto_total,
+        "note": (f"Agent analyzed {len(df):,} rows and selected "
+                 f"{len(charts)} chart(s)"
+                 + (f" (data supports {auto_total}; you chose "
+                    f"{chart_count})" if chart_count else
+                    " based on the columns in your data")
+                 + ". Each chart starts in its best-fit type — switch "
+                   "any chart to bar/pie/donut/line/area/table."),
+    }
+
+
+def bullet_insights(df: pd.DataFrame, horizon: int = 3,
+                    measure: str | None = None) -> dict:
+    """Bullet sections for the dashboard: what is wrong, future, actions.
+
+    Returns {"wrong": [...], "future": [...], "actions": [...],
+    "key": [...]}. Every bullet carries a computed number. SLA / KPI
+    drops get manage-and-improve steps, not just a warning.
+    """
+    from src.data_quality import data_quality
+    from src.forecast import forecast
+    from src.rca import kpi_drop_rca
+    from src.recommend import recommendations
+
+    prof = profile(df)
+    if measure not in prof.numeric_cols:
+        measure = pick_measure(df, prof)
+    wrong: list[str] = []
+    future: list[str] = []
+    actions: list[str] = []
+
+    dq = data_quality(df)
+    for issue in dq["issues"]:
+        # Stakeholder view: trivial issues (1 missing cell, constant
+        # label column, normal big-order outliers) are not "what is
+        # wrong" headlines — they stay in Advanced/data quality.
+        if issue["check"] in ("constant_column", "outliers_iqr"):
+            continue
+        if issue["check"] == "missing_values" and dq["missing_pct"] < 0.1:
+            continue
+        wrong.append(issue["detail"])
+
+    recs = recommendations(df, horizon=horizon)
+    rca = kpi_drop_rca(df)
+    _rca_drop = bool(rca.get("ok") and rca.get("change_points", 0) < 0)
+    for rec in recs:
+        title = rec["title"]
+        # A binary KPI drop is explained once by RCA below; a generic
+        # weakest/drop recommendation from summed 1s contradicts it.
+        if _rca_drop and any(w in title.lower()
+                             for w in ("weakest", "dropping", "stable")):
+            continue
+        if any(w in title.lower() for w in ("dropping", "risk", "weakest")):
+            wrong.append(f"{title} — {rec['evidence']}")
+        if "missing" in title.lower() and dq["missing_pct"] >= 0.1:
+            wrong.append(f"{title} — {rec['evidence']}")
+        actions.append(f"{title}: " + " ".join(
+            f"({i + 1}) {step}" for i, step in enumerate(rec["steps"])))
+
+    if rca.get("ok"):
+        if _rca_drop:
+            # RCA first, and only the non-duplicated evidence: summary
+            # already names the contributor, reasons repeat it.
+            wrong.insert(0, rca["summary"])
+            for reason in rca["reasons"]:
+                if reason.startswith("Inside "):
+                    wrong.insert(1, reason)
+        kpi_name = str(rca.get("kpi", "KPI"))
+        if "sla" in kpi_name.lower() or any(
+                "sla" in c.lower() for c in df.columns):
+            actions.append(
+                "Improve and manage SLA: (1) work the segment causing "
+                "most of the drop first (see RCA breakdown); (2) set a "
+                "daily SLA board — tickets at risk of breaching today, "
+                "owner named for each; (3) add capacity/queue priority "
+                "for the breaching category before adding general staff; "
+                "(4) review breached tickets weekly for repeat causes "
+                "(waiting on customer, missing info, handoff delay) and "
+                "fix the top cause; (5) track SLA % weekly and escalate "
+                "if it falls two weeks in a row.")
+        if _rca_drop:
+            _sla = [a for a in actions if a.startswith("Improve and manage SLA")]
+            actions = _sla + list(rca["steps"]) + \
+                [a for a in actions if a not in _sla]
+
+    yoy = ({"ok": False} if is_binary_measure(df, measure)
+           else growth_summary(df, measure=measure))
+    if yoy.get("ok"):
+        offsets = yoy.get("category_offsets") or []
+        neg = [o for o in offsets if o["change"] < 0]
+        if neg and yoy["change"] > 0:
+            wrong.append(
+                "Growth is partly offset: " + ", ".join(
+                    f"{o['category']} {format_number(o['change'])} YoY"
+                    for o in neg) + " — headline growth hides this decline.")
+            actions.append(
+                f"Turn around {neg[0]['category']}: it fell "
+                f"{format_number(abs(neg[0]['change']))} year-on-year while "
+                "the total grew; check its price/stock/assortment before "
+                "spending more on the growing categories.")
+    fc = forecast(df, horizon=horizon, measure=measure)
+    if fc.get("ok"):
+        future.append(f"Single forecast model: {fc.get('model', fc['method'])} "
+                      "(same numbers in chart, Q&A and exports).")
+        _word = fc.get("period_word") or "average"
+        future.append(
+            f"{pretty_label(measure)} predicted {_word} for "
+            f"{fc.get('period_label')}: "
+            f"{format_number(fc.get('total_predicted'))} (plan range "
+            f"{format_number(fc.get('total_lower'))}–"
+            f"{format_number(fc.get('total_upper'))}).")
+        _rows = list(fc["forecast"].itertuples())
+        for row in (_rows if len(_rows) <= 6 else _rows[:3]):
+            future.append(
+                f"{row.month}: {pretty_label(measure)} predicted "
+                f"~{format_number(row.predicted)} (plan range "
+                f"{format_number(row.lower)}–{format_number(row.upper)}).")
+        if len(_rows) > 6:
+            future.append("Full monthly breakdown is in the Future "
+                          "prediction table below.")
+        if fc.get("aggregation_note"):
+            future.append(fc["aggregation_note"])
+        _eb = fc.get("entity_breakdown")
+        if _eb is not None and not getattr(_eb, "empty", True):
+            _ecol = _eb.columns[0]
+            future.append("Per-entity forecast (not collapsed): " + "; ".join(
+                f"{r[_ecol]} latest {format_number(r['latest'])}, forecast average {format_number(r['forecast_average'])}"
+                for _, r in _eb.iterrows()) + ".")
+        bt = fc.get("backtest") or {}
+        if bt:
+            bench = (fc.get("benchmark") or {}).get("backtest_mape_pct")
+            _mape = bt.get("mape_pct")
+            future.append(
+                "Forecast trust check: selected-model backtest MAPE "
+                + (f"{_mape:.1f}%" if _mape is not None else "not available")
+                + " vs seasonal-naive benchmark "
+                + (f"{bench}%" if bench is not None else "not available")
+                + " — use the range, not one exact number.")
+    else:
+        future.append("Future prediction not shown: "
+                      f"{fc.get('reason') or 'not possible on this data'}")
+
+    # Anomaly alerts are a "what is wrong" signal too; saying
+    # "no major problem" while the alerts panel lists spikes/drops
+    # is a direct contradiction.
+    try:
+        from src.customer_analytics import anomaly_alerts
+        _alerts = anomaly_alerts(df, measure=measure)
+        if _alerts.get("ok") and len(_alerts.get("table", [])):
+            wrong.append(_alerts["summary"] + " " + _alerts["limits"])
+    except Exception:
+        pass
+    # Domain signals (stock drawdown, negative NPS, heat/AQI, epidemic
+    # share) belong in the bullets too — otherwise a -45% drawdown
+    # file still says "watch margin and the weakest segment".
+    try:
+        from src.domain_analytics import domain_analysis
+        _domain = domain_analysis(df)
+        if _domain.get("ok"):
+            for _item in _domain.get("insights", []):
+                if _item.get("score", 0) >= 55 and not any(
+                        w in _item["insight"].lower()
+                        for w in (" led ", "best", "healthy")):
+                    wrong.append(f"{_item['insight']} — "
+                                 f"{_item['evidence']}")
+                    actions.append(f"{_item['insight']}: "
+                                   f"{_item['action']}")
+    except Exception:
+        pass
+    if not wrong:
+        wrong.append("No major problem found in the headline numbers — "
+                     "no sharp drop and no material data issue. Watch "
+                     "margin and the weakest segment in the charts.")
+    return {"wrong": list(dict.fromkeys(wrong))[:6], "future": future,
+            "actions": list(dict.fromkeys(actions))[:6],
+            "key": insights(df)}
+
+
+def qa_examples(df: pd.DataFrame) -> list[str]:
+    """Column-aware Q&A examples — only entities/measures in THIS file.
+
+    Generic across domains: never suggest Rahul/SLA/salesperson when
+    those columns do not exist.
+    """
+    prof = profile(df)
+    measure = pick_measure(df, prof)
+    label = pretty_label(measure).replace("*", "").lower() if measure else "value"
+    cats = [c for c in prof.categorical_cols
+            if c not in prof.id_cols and 1 < df[c].nunique() <= 50]
+    cats.sort(key=category_priority)
+    examples = []
+    if cats:
+        main = cats[0]
+        examples.append(f"which {main.lower()} has the highest {label} and why?")
+        examples.append(f"{label} by {main.lower()}")
+    ranking = next((c for c in cats if any(
+        h in c.lower() for h in ("state", "city", "product", "salesperson",
+                                 "seller", "customer", "employee"))), None)
+    if ranking:
+        examples.append(f"top 3 {ranking.lower()} by {label}")
+    profit = _find_numeric(prof, ["profit"])
+    segment = next((c for c in cats if "segment" in c.lower()), None)
+    if profit and segment:
+        examples.append(f"most profitable {segment.lower()}")
+    if prof.date_cols and measure:
+        examples.append("year-on-year growth")
+        examples.append("predict next 3 months")
+        _fc_label = (pretty_label(profit).replace("*", "").lower()
+                     if profit else label)
+        examples.append(f"predict {_fc_label} next year")
+    sla = next((c for c in df.columns if "sla" in c.lower()), None)
+    if sla:
+        examples.append("SLA is dropping, how to increase it?")
+    person = next((c for c in cats if any(
+        h in c.lower() for h in ("salesperson", "seller", "employee"))), None)
+    if person and len(df):
+        top_person = df[person].dropna().astype(str).value_counts()
+        if len(top_person):
+            examples.append(f"{label} report for {top_person.index[0]} "
+                            "past 5 months")
+    return list(dict.fromkeys(examples))[:6]
+
+
+def dashboard_filter_columns(df: pd.DataFrame, max_filters: int = 4) -> list[str]:
+    """Categorical columns worth offering as dashboard filters.
+
+    Meaningful breakdowns first (category/region/segment/...),
+    2-50 distinct values, never ID columns. Pure/testable; the
+    Streamlit page renders multiselects for these.
+    """
+    prof = profile(df)
+    cols = [c for c in prof.categorical_cols
+            if c not in prof.id_cols and not is_id_like(c)
+            and 1 < df[c].nunique() <= MAX_GROUPS]
+    cols.sort(key=category_priority)
+    meaningful = [c for c in cols
+                  if not any(h in c.lower() for h in _OPERATIONAL_HINTS)]
+    return (meaningful or cols)[:max_filters]
+
+
+def filter_banner_text(total_rows: int, shown_rows: int,
+                       selections: dict | None = None,
+                       date_range=None, full_date_range=None) -> str | None:
+    """Prominent, truthful filter banner (None when nothing narrowed).
+
+    A full-range date picker is not a filter; claiming "Filters
+    applied: date range" on an unfiltered dashboard misleads.
+    """
+    parts = _filter_parts(selections, date_range, full_date_range)
+    if not parts:
+        return None
+    return ("🔎 Filters applied: " + " · ".join(parts)
+            + f" — showing {format_number(shown_rows)} of "
+              f"{format_number(total_rows)} rows. KPIs, charts, "
+              "insights, Q&A, forecast and exports use this filtered "
+              "data only.")
+
+
+def _filter_parts(selections, date_range, full_date_range) -> list:
+    parts = [f"{pretty_label(c)} = {', '.join(map(str, v))}"
+             for c, v in (selections or {}).items() if v]
+    if date_range and len(date_range) == 2:
+        narrowed = True
+        if full_date_range and len(full_date_range) == 2:
+            narrowed = (str(date_range[0]) > str(full_date_range[0])
+                        or str(date_range[1]) < str(full_date_range[1]))
+        if narrowed:
+            parts.append(f"Date {date_range[0]} to {date_range[1]}")
+    return parts
+
+
+def filter_scope_text(total_rows: int, shown_rows: int,
+                      selections: dict | None = None,
+                      date_range=None, full_date_range=None) -> str:
+    """Short per-section scope line, always truthful about row counts.
+
+    Shown under every dashboard section (KPIs, insights, charts,
+    industry, Q&A, forecast, exports) so a stakeholder never reads a
+    filtered number as a whole-file number — or vice versa. The
+    shown count must be the FILTERED count; passing the total here
+    was the "Scope: showing 600 of 600" bug under a North filter.
+    """
+    parts = _filter_parts(selections, date_range, full_date_range)
+    if not parts:
+        return (f"Scope: all {format_number(total_rows)} rows — "
+                "no filters applied.")
+    return ("Scope: " + " · ".join(parts)
+            + f" — {format_number(shown_rows)} of "
+              f"{format_number(total_rows)} rows.")
+
+
+def apply_dashboard_filters(df: pd.DataFrame, selections: dict | None = None,
+                            date_range=None) -> pd.DataFrame:
+    """Apply {column: [values]} + optional (start, end) date filter.
+
+    Empty selection for a column means "all values" (no filtering),
+    matching multiselect UX. Unknown columns are ignored.
+    """
+    out = df
+    for col, values in (selections or {}).items():
+        if col in out.columns and values:
+            out = out[out[col].astype(str).isin([str(v) for v in values])]
+    prof = profile(df)
+    if date_range and prof.date_cols:
+        start, end = date_range
+        col = prof.date_cols[0]
+        dates = pd.to_datetime(out[col], errors="coerce")
+        if start is not None:
+            out = out[dates >= pd.Timestamp(start)]
+            dates = pd.to_datetime(out[col], errors="coerce")
+        if end is not None:
+            out = out[dates < pd.Timestamp(end) + pd.Timedelta(days=1)]
+    return out
