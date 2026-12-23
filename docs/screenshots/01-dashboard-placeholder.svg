@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-label="Dashboard screenshot placeholder">
+  <rect width="1280" height="720" fill="#0f172a"/>
+  <rect x="48" y="48" width="1184" height="624" rx="24" fill="#f8fafc"/>
+  <rect x="48" y="48" width="1184" height="76" rx="24" fill="#2563eb"/>
+  <text x="88" y="98" font-family="Arial, sans-serif" font-size="34" font-weight="700" fill="#ffffff">AI Data Analyst Agent — Dashboard</text>
+  <g font-family="Arial, sans-serif">
+    <rect x="88" y="160" width="250" height="120" rx="16" fill="#dbeafe"/><text x="112" y="205" font-size="22" fill="#475569">TOTAL SALES</text><text x="112" y="252" font-size="36" font-weight="700" fill="#0f172a">KPI cards</text>
+    <rect x="366" y="160" width="250" height="120" rx="16" fill="#dcfce7"/><text x="390" y="205" font-size="22" fill="#475569">PROFIT / MARGIN</text><text x="390" y="252" font-size="36" font-weight="700" fill="#0f172a">Auto KPIs</text>
+    <rect x="644" y="160" width="250" height="120" rx="16" fill="#fef3c7"/><text x="668" y="205" font-size="22" fill="#475569">INSIGHTS</text><text x="668" y="252" font-size="36" font-weight="700" fill="#0f172a">P1 · P2 · P3</text>
+    <rect x="922" y="160" width="250" height="120" rx="16" fill="#fae8ff"/><text x="946" y="205" font-size="22" fill="#475569">FORECAST</text><text x="946" y="252" font-size="36" font-weight="700" fill="#0f172a">Backtested</text>
+    <rect x="88" y="316" width="680" height="292" rx="16" fill="#ffffff" stroke="#cbd5e1"/>
+    <polyline points="130,540 240,480 350,505 460,410 570,440 720,350" fill="none" stroke="#2563eb" stroke-width="8" stroke-linecap="round"/>
+    <text x="120" y="360" font-size="26" font-weight="700" fill="#0f172a">Trend + breakdown charts</text>
+    <rect x="800" y="316" width="372" height="292" rx="16" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="845" y="470" width="52" height="96" fill="#2563eb"/><rect x="925" y="420" width="52" height="146" fill="#16a34a"/><rect x="1005" y="380" width="52" height="186" fill="#f59e0b"/>
+    <text x="832" y="360" font-size="26" font-weight="700" fill="#0f172a">What changed?</text>
+    <text x="640" y="655" text-anchor="middle" font-size="24" fill="#64748b">SCREENSHOT PLACEHOLDER — replace with 01-dashboard.png</text>
+  </g>
+</svg>

@@ -1,0 +1,1743 @@
+date,category,team,ticket_type,priority,rca_correct,source
+2026-11-01,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-01,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-11-01,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-01,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-01,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-01,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-01,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-01,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-01,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-01,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-01,Account,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-01,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-01,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-01,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-01,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-01,Meter Reading,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-01,Tariff,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-01,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-01,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-11-01,Tariff,Team Beta,Validation,High,1,synthetic_sample
+2026-11-01,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-01,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-01,Account,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-01,Account,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-02,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-02,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-02,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-02,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-02,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-02,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-02,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-02,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-02,Account,Team Alpha,Escalation,Low,0,synthetic_sample
+2026-11-02,Billing,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-02,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-02,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-02,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-02,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-02,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-02,Meter Reading,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-02,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-02,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-02,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-02,Tariff,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-02,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-02,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-02,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-02,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-02,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-02,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-02,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-02,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-02,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-02,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-02,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-02,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-02,Account,Team Beta,Correction,High,1,synthetic_sample
+2026-11-02,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-03,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-03,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-03,Meter Reading,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-03,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-03,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-03,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-03,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-03,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-03,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-03,Account,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-03,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-03,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-03,Meter Reading,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-03,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-03,Account,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-03,Tariff,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-03,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-03,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-03,Tariff,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-03,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-03,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-03,Account,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-03,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-03,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-03,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-03,Account,Team Beta,Correction,High,1,synthetic_sample
+2026-11-03,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-03,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-03,Meter Reading,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-03,Meter Reading,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-03,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-04,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-04,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-04,Account,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-04,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-04,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-04,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-04,Tariff,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-04,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-04,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-04,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-04,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-04,Tariff,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-04,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-04,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-04,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-04,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-04,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-04,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-04,Account,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-04,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-04,Tariff,Team Gamma,Escalation,High,1,synthetic_sample
+2026-11-04,Billing,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-04,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-04,Billing,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-04,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-04,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-04,Meter Reading,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-04,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-04,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-04,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-04,Tariff,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-04,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-04,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-04,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-04,Tariff,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-04,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-04,Meter Reading,Team Alpha,Correction,Medium,0,synthetic_sample
+2026-11-05,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-05,Meter Reading,Team Beta,Escalation,Low,1,synthetic_sample
+2026-11-05,Tariff,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-05,Tariff,Team Beta,Escalation,Low,1,synthetic_sample
+2026-11-05,Meter Reading,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-05,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-05,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-11-05,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-05,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-05,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-05,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-05,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-05,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-05,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-05,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-05,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-05,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-05,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-05,Tariff,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-05,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-05,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-05,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-05,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-05,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-05,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-11-05,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-05,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-05,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-05,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-05,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-05,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-05,Tariff,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-05,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-06,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-06,Tariff,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-06,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-06,Billing,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-06,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-06,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-06,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-06,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-06,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-06,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-06,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-06,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-06,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-06,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-06,Tariff,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-06,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-06,Tariff,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-06,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-06,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-06,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-06,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-06,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-06,Meter Reading,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-06,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-06,Account,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-06,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-06,Account,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-06,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-06,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-06,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-06,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-06,Tariff,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-06,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-06,Billing,Team Beta,Correction,Medium,0,synthetic_sample
+2026-11-06,Tariff,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-06,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-06,Account,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-06,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-06,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-06,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-06,Tariff,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-06,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-11-07,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-07,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-07,Billing,Team Gamma,Escalation,High,1,synthetic_sample
+2026-11-07,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-07,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-07,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-07,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-07,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-07,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-07,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-07,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-07,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-07,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-07,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-07,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-07,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-07,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-07,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-07,Billing,Team Gamma,Escalation,High,1,synthetic_sample
+2026-11-07,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-07,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-07,Account,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-07,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-07,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-07,Billing,Team Alpha,Correction,Medium,0,synthetic_sample
+2026-11-07,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-07,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-07,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-07,Billing,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-07,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-07,Account,Team Beta,Correction,High,1,synthetic_sample
+2026-11-07,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-07,Billing,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-08,Account,Team Gamma,Escalation,High,1,synthetic_sample
+2026-11-08,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-08,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-08,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-08,Tariff,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-08,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-08,Account,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-08,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-08,Account,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-08,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-08,Tariff,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-08,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-08,Account,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-08,Account,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-08,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-08,Tariff,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-08,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-08,Meter Reading,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-08,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-08,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-08,Account,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-08,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-08,Meter Reading,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-08,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-09,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-09,Tariff,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-09,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-09,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-09,Account,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-09,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-09,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-09,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-09,Account,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-09,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-09,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-09,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-09,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-09,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-09,Tariff,Team Beta,Correction,Medium,0,synthetic_sample
+2026-11-09,Tariff,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-09,Account,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-09,Account,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-09,Account,Team Beta,Correction,High,0,synthetic_sample
+2026-11-09,Meter Reading,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-09,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-09,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-09,Billing,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-09,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-11-09,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-09,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-09,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-09,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-09,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-09,Meter Reading,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-09,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-09,Tariff,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-10,Account,Team Gamma,Escalation,High,1,synthetic_sample
+2026-11-10,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-10,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-10,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-10,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-10,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-10,Tariff,Team Beta,Correction,High,1,synthetic_sample
+2026-11-10,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-10,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-10,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-10,Billing,Team Gamma,Correction,High,0,synthetic_sample
+2026-11-10,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-10,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-10,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-10,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-10,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-10,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-10,Account,Team Gamma,Escalation,High,1,synthetic_sample
+2026-11-10,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-10,Account,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-10,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-10,Account,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-10,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-10,Meter Reading,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-10,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-10,Account,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-10,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-10,Tariff,Team Beta,Validation,Medium,0,synthetic_sample
+2026-11-10,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-10,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-10,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-10,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-10,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-10,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-10,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-10,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-10,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-10,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-11-10,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-10,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-11,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-11,Account,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-11,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-11,Billing,Team Alpha,Escalation,Medium,0,synthetic_sample
+2026-11-11,Billing,Team Gamma,Correction,Low,0,synthetic_sample
+2026-11-11,Billing,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-11,Tariff,Team Gamma,Validation,Low,0,synthetic_sample
+2026-11-11,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-11,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-11,Tariff,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-11,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-11,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-11,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-11,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-11,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-11,Account,Team Gamma,Escalation,High,1,synthetic_sample
+2026-11-11,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-11,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-11,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-11,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-11,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-11,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-11,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-11,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-11,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-11,Tariff,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-11,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-11,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-11,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-11,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-11,Tariff,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-11,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-11,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-12,Tariff,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-12,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-12,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-12,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-12,Meter Reading,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-12,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-12,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-12,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-12,Billing,Team Beta,Escalation,Low,1,synthetic_sample
+2026-11-12,Meter Reading,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-11-12,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-12,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-12,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-12,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-12,Tariff,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-12,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-12,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-12,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-12,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-12,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-12,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-12,Account,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-12,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-12,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-12,Account,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-12,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-12,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-12,Meter Reading,Team Gamma,Escalation,High,1,synthetic_sample
+2026-11-12,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-12,Tariff,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-12,Account,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-12,Account,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-12,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-12,Meter Reading,Team Alpha,Escalation,Medium,0,synthetic_sample
+2026-11-12,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-12,Account,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-12,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-13,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-13,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-13,Meter Reading,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-13,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-13,Account,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-13,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-13,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-13,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-13,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-13,Tariff,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-13,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-13,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-13,Tariff,Team Beta,Validation,High,1,synthetic_sample
+2026-11-13,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-13,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-13,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-13,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-13,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-13,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-13,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-13,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-13,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-13,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-13,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-13,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-13,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-13,Tariff,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-13,Tariff,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-13,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-13,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-13,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-13,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-13,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-14,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-14,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-14,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-11-14,Meter Reading,Team Alpha,Escalation,Medium,0,synthetic_sample
+2026-11-14,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-14,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-14,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-14,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-14,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-14,Tariff,Team Beta,Correction,High,1,synthetic_sample
+2026-11-14,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-14,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-14,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-14,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Beta,Escalation,Medium,0,synthetic_sample
+2026-11-14,Account,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-14,Tariff,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-14,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-14,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-14,Tariff,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-14,Tariff,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-14,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-14,Account,Team Beta,Correction,High,1,synthetic_sample
+2026-11-14,Billing,Team Beta,Escalation,Low,0,synthetic_sample
+2026-11-14,Account,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-14,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-14,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-14,Tariff,Team Beta,Correction,High,1,synthetic_sample
+2026-11-14,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-14,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-14,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-14,Account,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-14,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-11-14,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-14,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-15,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-15,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-15,Tariff,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-15,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-15,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-15,Billing,Team Beta,Escalation,Low,1,synthetic_sample
+2026-11-15,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-15,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-15,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-15,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-15,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-15,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-15,Account,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-15,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-15,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-15,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-15,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-15,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-15,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-15,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-15,Tariff,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-15,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-15,Meter Reading,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-15,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-15,Billing,Team Gamma,Escalation,Medium,0,synthetic_sample
+2026-11-15,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-15,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-15,Billing,Team Gamma,Validation,Low,0,synthetic_sample
+2026-11-15,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-16,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-16,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-16,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-16,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-16,Account,Team Beta,Validation,High,1,synthetic_sample
+2026-11-16,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-16,Tariff,Team Beta,Correction,High,1,synthetic_sample
+2026-11-16,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-16,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-16,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-16,Tariff,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-16,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-16,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-16,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-16,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-16,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-11-16,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-16,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-16,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-16,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-16,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-16,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-16,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-16,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-16,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-16,Account,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-16,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-16,Billing,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-16,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-16,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-16,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-16,Meter Reading,Team Beta,Escalation,Low,1,synthetic_sample
+2026-11-17,Tariff,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-17,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-17,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-17,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-17,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-17,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-17,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-17,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-17,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-17,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-17,Account,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-17,Tariff,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-17,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-17,Account,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-17,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-17,Account,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-17,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-17,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-17,Tariff,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-17,Meter Reading,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-17,Account,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-17,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-17,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-17,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-17,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-17,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-17,Tariff,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-17,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-17,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-17,Tariff,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-17,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-17,Account,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-18,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-18,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-18,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-18,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-18,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-18,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-18,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-18,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-18,Account,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-18,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-18,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-18,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-18,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-18,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-18,Tariff,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-18,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-18,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-18,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-18,Tariff,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-18,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-18,Account,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-18,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-18,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-18,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-18,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-18,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-18,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-18,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-18,Account,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-18,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-18,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-18,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-19,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-19,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-19,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-19,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-19,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-19,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-19,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-19,Meter Reading,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-19,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-19,Account,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-19,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-19,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-19,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-19,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-19,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-19,Tariff,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-19,Account,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-19,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-19,Account,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-19,Account,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-19,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-19,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-19,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-19,Meter Reading,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-19,Meter Reading,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-19,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-19,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-19,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-19,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-19,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-19,Meter Reading,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-19,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-20,Billing,Team Beta,Escalation,Low,1,synthetic_sample
+2026-11-20,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-20,Tariff,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-20,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-20,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-20,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-20,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-20,Billing,Team Beta,Escalation,Low,1,synthetic_sample
+2026-11-20,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-20,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-20,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-20,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-20,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-20,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-20,Meter Reading,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-20,Billing,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-20,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-20,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-20,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-20,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-20,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-20,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-20,Meter Reading,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-11-20,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-20,Tariff,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-20,Billing,Team Gamma,Validation,Medium,0,synthetic_sample
+2026-11-20,Tariff,Team Alpha,Correction,High,0,synthetic_sample
+2026-11-20,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-20,Billing,Team Beta,Escalation,Low,1,synthetic_sample
+2026-11-20,Tariff,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-20,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-20,Account,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-20,Account,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-20,Meter Reading,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-21,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-21,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-21,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-21,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-21,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-21,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-21,Account,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-21,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-21,Billing,Team Alpha,Correction,Medium,0,synthetic_sample
+2026-11-21,Account,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-21,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-21,Tariff,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-21,Meter Reading,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-21,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-21,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-11-21,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-21,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-21,Tariff,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-11-21,Account,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-21,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-21,Tariff,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-21,Account,Team Beta,Correction,High,1,synthetic_sample
+2026-11-21,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-21,Account,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-21,Tariff,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-22,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-22,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-22,Tariff,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-22,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-22,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-22,Tariff,Team Beta,Correction,High,1,synthetic_sample
+2026-11-22,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-22,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-22,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-11-22,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-22,Tariff,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-22,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-22,Account,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-22,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-22,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-22,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-22,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-22,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-22,Tariff,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-22,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-22,Account,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-22,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-11-22,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-22,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-22,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-22,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-22,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-22,Tariff,Team Beta,Correction,High,1,synthetic_sample
+2026-11-22,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-22,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-22,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-22,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-23,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-23,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-23,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-23,Account,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-23,Tariff,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-23,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-23,Account,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-23,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-23,Meter Reading,Team Alpha,Correction,Medium,0,synthetic_sample
+2026-11-23,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-23,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-23,Billing,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-23,Tariff,Team Alpha,Correction,Low,0,synthetic_sample
+2026-11-23,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-11-23,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-23,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-23,Account,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-23,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-23,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-23,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-23,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-23,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-23,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-23,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-23,Meter Reading,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-23,Tariff,Team Beta,Validation,High,1,synthetic_sample
+2026-11-23,Account,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-23,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-23,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-23,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-23,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-23,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-23,Billing,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-11-23,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-24,Meter Reading,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-11-24,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-24,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-24,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-24,Account,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-24,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-24,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-24,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-24,Tariff,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-24,Tariff,Team Beta,Escalation,Low,0,synthetic_sample
+2026-11-24,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-24,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-24,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-24,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-24,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-24,Account,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-24,Account,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-24,Account,Team Beta,Escalation,Low,1,synthetic_sample
+2026-11-24,Account,Team Alpha,Escalation,High,0,synthetic_sample
+2026-11-24,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-24,Billing,Team Beta,Escalation,Low,1,synthetic_sample
+2026-11-24,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-24,Account,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-24,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-24,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-24,Meter Reading,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-24,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-24,Account,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-24,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-24,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-25,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-25,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-25,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-25,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-25,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-25,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-25,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-25,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-25,Meter Reading,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-25,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-25,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-25,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-25,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-25,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-25,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-11-25,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-25,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-25,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-25,Meter Reading,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-25,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-25,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-25,Meter Reading,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-25,Meter Reading,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-25,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-25,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-25,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-25,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-25,Tariff,Team Beta,Correction,High,1,synthetic_sample
+2026-11-25,Account,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-25,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-25,Tariff,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-25,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-25,Billing,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-26,Account,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-26,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-26,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-26,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-26,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-26,Account,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-26,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-26,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-26,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-26,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-26,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-26,Account,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-26,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-26,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-26,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-26,Account,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-26,Meter Reading,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-26,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-26,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-26,Account,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-26,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-26,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-26,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-26,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-26,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-26,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-26,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-26,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-26,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-26,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-26,Tariff,Team Beta,Correction,High,1,synthetic_sample
+2026-11-26,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-26,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-26,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-27,Meter Reading,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-27,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-27,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-27,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-11-27,Meter Reading,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-27,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-27,Tariff,Team Gamma,Validation,Medium,0,synthetic_sample
+2026-11-27,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-27,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-27,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-27,Account,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-27,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-27,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-27,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-27,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-27,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-27,Account,Team Beta,Correction,Medium,0,synthetic_sample
+2026-11-27,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-27,Account,Team Alpha,Escalation,High,1,synthetic_sample
+2026-11-27,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-27,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-27,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-27,Billing,Team Beta,Validation,Medium,0,synthetic_sample
+2026-11-27,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-27,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-27,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-27,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-27,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-28,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-28,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-28,Account,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-28,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-28,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-28,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-28,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-28,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-28,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-11-28,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-28,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-28,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-28,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-11-28,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-28,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-28,Account,Team Beta,Correction,High,1,synthetic_sample
+2026-11-28,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-28,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-28,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-28,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-28,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-28,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-28,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-28,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-28,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-28,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-28,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-28,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-28,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-28,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-28,Account,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-28,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-28,Tariff,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-28,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-28,Meter Reading,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-29,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-29,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-29,Account,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-29,Account,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-29,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-29,Meter Reading,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-29,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-29,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-29,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-29,Billing,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-29,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-29,Meter Reading,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-29,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-29,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-29,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-29,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-29,Tariff,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-29,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-29,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-29,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-29,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-29,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-29,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-29,Tariff,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-29,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-29,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-29,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-29,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-11-29,Account,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-29,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-29,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-29,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-29,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-29,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-29,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-29,Account,Team Beta,Validation,High,1,synthetic_sample
+2026-11-29,Account,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-29,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-29,Account,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-29,Tariff,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-11-29,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-30,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-30,Account,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-30,Account,Team Beta,Correction,High,1,synthetic_sample
+2026-11-30,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-30,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-11-30,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-30,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-30,Meter Reading,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-30,Billing,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-11-30,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-30,Billing,Team Beta,Escalation,Low,1,synthetic_sample
+2026-11-30,Tariff,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-30,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-11-30,Billing,Team Alpha,Correction,High,0,synthetic_sample
+2026-11-30,Account,Team Beta,Correction,Low,1,synthetic_sample
+2026-11-30,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-11-30,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-11-30,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-11-30,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-30,Tariff,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-30,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-11-30,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-30,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-11-30,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-30,Meter Reading,Team Beta,Escalation,High,1,synthetic_sample
+2026-11-30,Account,Team Alpha,Validation,High,1,synthetic_sample
+2026-11-30,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-11-30,Meter Reading,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-11-30,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-11-30,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-30,Account,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-11-30,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-11-30,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-11-30,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-11-30,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-11-30,Account,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-11-30,Meter Reading,Team Gamma,Validation,High,1,synthetic_sample
+2026-11-30,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-12-01,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-01,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-01,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-01,Meter Reading,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-12-01,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-01,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-01,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-01,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-01,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-01,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-01,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-01,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-12-01,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-01,Billing,Team Alpha,Correction,High,0,synthetic_sample
+2026-12-01,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-01,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-01,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-01,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-01,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-01,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-01,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-01,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-01,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-01,Tariff,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-01,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-01,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-12-01,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-01,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-01,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-01,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-01,Tariff,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-01,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-01,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-01,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-02,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-02,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-02,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-02,Billing,Team Alpha,Escalation,High,0,synthetic_sample
+2026-12-02,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-02,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-12-02,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-02,Account,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-02,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-02,Billing,Team Gamma,Correction,Medium,0,synthetic_sample
+2026-12-02,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-02,Tariff,Team Beta,Escalation,High,1,synthetic_sample
+2026-12-02,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-02,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-02,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-02,Billing,Team Beta,Correction,High,0,synthetic_sample
+2026-12-02,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-02,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-02,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-02,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-02,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-02,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-02,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-02,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-02,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-12-02,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-02,Billing,Team Beta,Escalation,Low,1,synthetic_sample
+2026-12-02,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-02,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-02,Tariff,Team Beta,Escalation,Low,1,synthetic_sample
+2026-12-03,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-03,Tariff,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-12-03,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-03,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-12-03,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-03,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-12-03,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-03,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-03,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-12-03,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-03,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-03,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-03,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-03,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-03,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-03,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-03,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-03,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-03,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-03,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-03,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-03,Billing,Team Gamma,Validation,Medium,0,synthetic_sample
+2026-12-03,Tariff,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-03,Account,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-03,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-12-03,Account,Team Beta,Escalation,Medium,0,synthetic_sample
+2026-12-03,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-03,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-03,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-03,Billing,Team Beta,Correction,Low,0,synthetic_sample
+2026-12-03,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-03,Meter Reading,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-03,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-03,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-03,Billing,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-12-03,Account,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-03,Tariff,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-12-03,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-03,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-04,Billing,Team Alpha,Validation,Medium,0,synthetic_sample
+2026-12-04,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-04,Tariff,Team Beta,Correction,High,1,synthetic_sample
+2026-12-04,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-04,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-04,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-04,Account,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-04,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-04,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-04,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-04,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-04,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-04,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-04,Tariff,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-04,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-04,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-04,Meter Reading,Team Beta,Escalation,High,1,synthetic_sample
+2026-12-04,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-04,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-04,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-04,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-04,Account,Team Beta,Validation,High,1,synthetic_sample
+2026-12-04,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-04,Billing,Team Alpha,Escalation,High,1,synthetic_sample
+2026-12-04,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-04,Billing,Team Beta,Escalation,Low,1,synthetic_sample
+2026-12-04,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-04,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-04,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-04,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-04,Billing,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-12-04,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-04,Billing,Team Beta,Correction,Medium,0,synthetic_sample
+2026-12-04,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-04,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-05,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-05,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-12-05,Tariff,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-05,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-05,Tariff,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-05,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-05,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-05,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-05,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-05,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-05,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-05,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-05,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-05,Account,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-12-05,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-05,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-05,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-05,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-05,Billing,Team Alpha,Validation,Low,0,synthetic_sample
+2026-12-05,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-05,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-05,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-05,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-12-05,Tariff,Team Beta,Correction,High,1,synthetic_sample
+2026-12-05,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-05,Billing,Team Beta,Correction,Low,0,synthetic_sample
+2026-12-05,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-05,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-05,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-05,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-06,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-06,Billing,Team Gamma,Escalation,High,1,synthetic_sample
+2026-12-06,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-06,Billing,Team Alpha,Validation,Low,0,synthetic_sample
+2026-12-06,Billing,Team Alpha,Escalation,High,1,synthetic_sample
+2026-12-06,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-06,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-06,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-06,Tariff,Team Alpha,Validation,Medium,0,synthetic_sample
+2026-12-06,Billing,Team Alpha,Escalation,Medium,0,synthetic_sample
+2026-12-06,Account,Team Gamma,Correction,Low,0,synthetic_sample
+2026-12-06,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-06,Tariff,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-06,Tariff,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-06,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-06,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-12-06,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-06,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-06,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-06,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-06,Tariff,Team Beta,Escalation,High,1,synthetic_sample
+2026-12-06,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-06,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-12-06,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-06,Tariff,Team Alpha,Escalation,High,1,synthetic_sample
+2026-12-06,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-06,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-06,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-06,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-06,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-12-06,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-06,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-06,Billing,Team Gamma,Correction,Medium,0,synthetic_sample
+2026-12-06,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-06,Tariff,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-06,Meter Reading,Team Alpha,Escalation,High,1,synthetic_sample
+2026-12-07,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-12-07,Tariff,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-07,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-07,Account,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-07,Tariff,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-07,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-07,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-07,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-07,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-07,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-07,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-07,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-07,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-07,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-07,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-12-07,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-07,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-07,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-07,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-07,Account,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-07,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-07,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-07,Tariff,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-07,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-07,Tariff,Team Beta,Escalation,High,1,synthetic_sample
+2026-12-07,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-12-07,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-12-07,Tariff,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-07,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-07,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-07,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-07,Billing,Team Alpha,Escalation,High,1,synthetic_sample
+2026-12-07,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-07,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-07,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-07,Billing,Team Beta,Escalation,Low,1,synthetic_sample
+2026-12-08,Billing,Team Alpha,Validation,High,0,synthetic_sample
+2026-12-08,Tariff,Team Beta,Validation,High,1,synthetic_sample
+2026-12-08,Billing,Team Beta,Correction,Medium,0,synthetic_sample
+2026-12-08,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-08,Account,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-08,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-08,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-08,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-08,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-08,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-08,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-12-08,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-08,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-08,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-08,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-08,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-08,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-12-08,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-08,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-08,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-08,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-08,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-08,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-08,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-08,Billing,Team Beta,Escalation,Low,1,synthetic_sample
+2026-12-08,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-08,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-08,Billing,Team Alpha,Correction,High,0,synthetic_sample
+2026-12-09,Tariff,Team Beta,Validation,Low,0,synthetic_sample
+2026-12-09,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-09,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-12-09,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-09,Meter Reading,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-09,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-12-09,Account,Team Beta,Validation,High,1,synthetic_sample
+2026-12-09,Account,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-09,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-09,Account,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-09,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-09,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-09,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-09,Account,Team Beta,Validation,High,1,synthetic_sample
+2026-12-09,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-09,Billing,Team Beta,Validation,Low,0,synthetic_sample
+2026-12-09,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-09,Meter Reading,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-09,Billing,Team Beta,Correction,High,0,synthetic_sample
+2026-12-09,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-09,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-09,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-09,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-09,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-09,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-09,Account,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-09,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-09,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-09,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-09,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-09,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-09,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-10,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-10,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-12-10,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-10,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-10,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-10,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-10,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-10,Billing,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-12-10,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-10,Meter Reading,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-10,Billing,Team Alpha,Correction,Medium,0,synthetic_sample
+2026-12-10,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-10,Account,Team Gamma,Correction,Medium,0,synthetic_sample
+2026-12-10,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-10,Billing,Team Alpha,Correction,Medium,0,synthetic_sample
+2026-12-10,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-10,Tariff,Team Alpha,Escalation,High,1,synthetic_sample
+2026-12-10,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-10,Account,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-10,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-10,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-10,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-10,Meter Reading,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-10,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-10,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-10,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-10,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-10,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-10,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-10,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-10,Tariff,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-10,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-10,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-10,Billing,Team Alpha,Correction,Medium,0,synthetic_sample
+2026-12-10,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-11,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-11,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-11,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-11,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-11,Account,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-11,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-11,Billing,Team Alpha,Correction,Low,0,synthetic_sample
+2026-12-11,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-11,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-11,Billing,Team Beta,Validation,Medium,0,synthetic_sample
+2026-12-11,Billing,Team Gamma,Correction,Medium,0,synthetic_sample
+2026-12-11,Meter Reading,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-11,Tariff,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-11,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-11,Tariff,Team Beta,Escalation,High,1,synthetic_sample
+2026-12-11,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-12-11,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-11,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-11,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-12-11,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-11,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-11,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-11,Account,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-11,Meter Reading,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-12-11,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-12-11,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-11,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-11,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-11,Meter Reading,Team Alpha,Validation,High,0,synthetic_sample
+2026-12-11,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-12-11,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-11,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-11,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-11,Billing,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-12-11,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-11,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-11,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-11,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-11,Billing,Team Beta,Escalation,Medium,0,synthetic_sample
+2026-12-11,Account,Team Beta,Escalation,High,1,synthetic_sample
+2026-12-12,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-12,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-12,Account,Team Beta,Correction,High,1,synthetic_sample
+2026-12-12,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-12,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-12,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-12,Billing,Team Alpha,Correction,Medium,0,synthetic_sample
+2026-12-12,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-12,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-12,Billing,Team Alpha,Correction,Medium,0,synthetic_sample
+2026-12-12,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-12,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-12,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-12,Billing,Team Alpha,Validation,Medium,0,synthetic_sample
+2026-12-12,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-12,Tariff,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-12,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-12,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-12,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-12,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-12,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-12,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-12,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-12-12,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-12,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-12,Account,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-12,Meter Reading,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-12-12,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-12,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-12,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-12,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-12,Meter Reading,Team Beta,Validation,Medium,0,synthetic_sample
+2026-12-12,Account,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-12,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-12-12,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-13,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-13,Account,Team Alpha,Correction,Medium,0,synthetic_sample
+2026-12-13,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-13,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-12-13,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-13,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-13,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-13,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-13,Billing,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-12-13,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-13,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-13,Billing,Team Beta,Validation,High,0,synthetic_sample
+2026-12-13,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-13,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-13,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-13,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-13,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-13,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-13,Meter Reading,Team Gamma,Validation,Medium,0,synthetic_sample
+2026-12-13,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-14,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-14,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-14,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-14,Meter Reading,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-12-14,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-14,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-14,Meter Reading,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-12-14,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-14,Billing,Team Beta,Escalation,High,1,synthetic_sample
+2026-12-14,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-14,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-14,Meter Reading,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-14,Tariff,Team Beta,Validation,Medium,0,synthetic_sample
+2026-12-14,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-12-14,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-14,Account,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-14,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-14,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-12-14,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-14,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-14,Tariff,Team Alpha,Correction,High,0,synthetic_sample
+2026-12-14,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-14,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-14,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-14,Tariff,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-12-14,Account,Team Beta,Validation,High,1,synthetic_sample
+2026-12-14,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-14,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-15,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-15,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-12-15,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-15,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-15,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-15,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-15,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-15,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-12-15,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-15,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-15,Billing,Team Beta,Validation,High,1,synthetic_sample
+2026-12-15,Account,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-15,Billing,Team Alpha,Validation,Medium,0,synthetic_sample
+2026-12-15,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-15,Tariff,Team Beta,Escalation,Low,0,synthetic_sample
+2026-12-15,Billing,Team Alpha,Validation,Medium,0,synthetic_sample
+2026-12-15,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-15,Billing,Team Beta,Correction,Medium,0,synthetic_sample
+2026-12-15,Account,Team Beta,Validation,High,1,synthetic_sample
+2026-12-15,Billing,Team Beta,Correction,Medium,0,synthetic_sample
+2026-12-15,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-15,Billing,Team Beta,Correction,Low,0,synthetic_sample
+2026-12-15,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-15,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-15,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-15,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-15,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-15,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-15,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-16,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-16,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-16,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-16,Billing,Team Alpha,Correction,Medium,0,synthetic_sample
+2026-12-16,Billing,Team Beta,Validation,High,0,synthetic_sample
+2026-12-16,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-16,Tariff,Team Beta,Correction,High,1,synthetic_sample
+2026-12-16,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-16,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-16,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-16,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-16,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-16,Tariff,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-16,Tariff,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-16,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-16,Account,Team Beta,Escalation,High,1,synthetic_sample
+2026-12-16,Account,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-16,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-16,Billing,Team Alpha,Escalation,High,1,synthetic_sample
+2026-12-16,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-16,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-16,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-16,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-16,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-16,Meter Reading,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-16,Account,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-16,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-16,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-17,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-17,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-17,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-17,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-17,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-17,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-17,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-17,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-17,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-17,Tariff,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-17,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-17,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-17,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-17,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-17,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-17,Billing,Team Alpha,Escalation,Medium,0,synthetic_sample
+2026-12-17,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-17,Billing,Team Alpha,Escalation,Medium,0,synthetic_sample
+2026-12-17,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-17,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-17,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-17,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-17,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-17,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-17,Meter Reading,Team Beta,Escalation,Low,1,synthetic_sample
+2026-12-17,Tariff,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-17,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-12-17,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-17,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-17,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-17,Meter Reading,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-17,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-17,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-17,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-17,Account,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-18,Account,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-18,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-18,Billing,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-12-18,Account,Team Beta,Correction,High,1,synthetic_sample
+2026-12-18,Billing,Team Beta,Correction,Low,0,synthetic_sample
+2026-12-18,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-18,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-18,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-18,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-18,Tariff,Team Beta,Validation,High,1,synthetic_sample
+2026-12-18,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-18,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-18,Billing,Team Beta,Escalation,Medium,0,synthetic_sample
+2026-12-18,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-18,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-18,Tariff,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-18,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-12-18,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-18,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-18,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-18,Account,Team Beta,Correction,High,1,synthetic_sample
+2026-12-18,Account,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-18,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-18,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-18,Tariff,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-18,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-18,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-18,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-18,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-18,Account,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-18,Account,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-12-18,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-18,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-18,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-19,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-19,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-19,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-19,Billing,Team Alpha,Escalation,Medium,0,synthetic_sample
+2026-12-19,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-19,Billing,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-19,Billing,Team Beta,Correction,High,0,synthetic_sample
+2026-12-19,Tariff,Team Beta,Correction,High,1,synthetic_sample
+2026-12-19,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-12-19,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-19,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-19,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-19,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-19,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-12-19,Meter Reading,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-19,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-19,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-19,Tariff,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-19,Billing,Team Alpha,Validation,Medium,0,synthetic_sample
+2026-12-19,Tariff,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-19,Tariff,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-19,Tariff,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-12-19,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-19,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-20,Billing,Team Alpha,Correction,Low,0,synthetic_sample
+2026-12-20,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-20,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-20,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-20,Billing,Team Beta,Validation,High,0,synthetic_sample
+2026-12-20,Account,Team Beta,Validation,High,1,synthetic_sample
+2026-12-20,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-20,Meter Reading,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-12-20,Tariff,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-20,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-20,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-20,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-20,Tariff,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-12-20,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-20,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-20,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-20,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-12-20,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-20,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-20,Account,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-20,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-20,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-20,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-20,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-20,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-20,Billing,Team Beta,Escalation,Low,1,synthetic_sample
+2026-12-20,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-20,Meter Reading,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-20,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-20,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-20,Meter Reading,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-20,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-20,Billing,Team Beta,Escalation,Low,0,synthetic_sample
+2026-12-20,Billing,Team Beta,Validation,Medium,0,synthetic_sample
+2026-12-20,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-21,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-21,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-21,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-21,Tariff,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-21,Billing,Team Gamma,Escalation,Low,1,synthetic_sample
+2026-12-21,Billing,Team Gamma,Correction,Low,1,synthetic_sample
+2026-12-21,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-21,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-21,Account,Team Gamma,Escalation,Medium,0,synthetic_sample
+2026-12-21,Meter Reading,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-21,Tariff,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-21,Account,Team Gamma,Validation,Medium,0,synthetic_sample
+2026-12-21,Account,Team Beta,Validation,High,1,synthetic_sample
+2026-12-21,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-21,Account,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-12-21,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-21,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-21,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-12-21,Tariff,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-21,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-21,Account,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-21,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-21,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-12-21,Billing,Team Beta,Correction,High,1,synthetic_sample
+2026-12-21,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-21,Account,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-21,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-21,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-21,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-21,Billing,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-21,Meter Reading,Team Beta,Escalation,Low,1,synthetic_sample
+2026-12-21,Meter Reading,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-21,Meter Reading,Team Gamma,Validation,Low,1,synthetic_sample
+2026-12-21,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-21,Billing,Team Gamma,Correction,Medium,0,synthetic_sample
+2026-12-22,Account,Team Gamma,Validation,Medium,0,synthetic_sample
+2026-12-22,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-22,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-22,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-22,Tariff,Team Beta,Correction,High,0,synthetic_sample
+2026-12-22,Billing,Team Beta,Escalation,Medium,1,synthetic_sample
+2026-12-22,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-22,Tariff,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-22,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-22,Meter Reading,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-22,Meter Reading,Team Beta,Correction,High,1,synthetic_sample
+2026-12-22,Tariff,Team Beta,Escalation,Low,1,synthetic_sample
+2026-12-22,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-22,Meter Reading,Team Beta,Correction,Medium,0,synthetic_sample
+2026-12-22,Account,Team Beta,Correction,High,1,synthetic_sample
+2026-12-22,Tariff,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-22,Tariff,Team Beta,Escalation,High,1,synthetic_sample
+2026-12-22,Meter Reading,Team Beta,Correction,High,0,synthetic_sample
+2026-12-22,Account,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-22,Meter Reading,Team Gamma,Escalation,High,1,synthetic_sample
+2026-12-22,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-22,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-22,Account,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-22,Billing,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-22,Billing,Team Gamma,Correction,Medium,0,synthetic_sample
+2026-12-22,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-22,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-22,Billing,Team Alpha,Correction,High,1,synthetic_sample
+2026-12-22,Meter Reading,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-22,Billing,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-12-22,Account,Team Gamma,Validation,High,1,synthetic_sample
+2026-12-22,Billing,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-22,Meter Reading,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-22,Meter Reading,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-22,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-23,Billing,Team Gamma,Correction,High,1,synthetic_sample
+2026-12-23,Meter Reading,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-23,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-23,Meter Reading,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-23,Billing,Team Alpha,Validation,Medium,1,synthetic_sample
+2026-12-23,Tariff,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-23,Billing,Team Beta,Correction,Medium,1,synthetic_sample
+2026-12-23,Billing,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-23,Billing,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-23,Account,Team Alpha,Correction,Low,1,synthetic_sample
+2026-12-23,Account,Team Beta,Correction,High,1,synthetic_sample
+2026-12-23,Account,Team Alpha,Correction,Medium,1,synthetic_sample
+2026-12-23,Billing,Team Gamma,Validation,Medium,1,synthetic_sample
+2026-12-23,Tariff,Team Alpha,Escalation,Low,1,synthetic_sample
+2026-12-23,Account,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-23,Billing,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-23,Billing,Team Gamma,Escalation,Medium,1,synthetic_sample
+2026-12-23,Tariff,Team Beta,Correction,Low,1,synthetic_sample
+2026-12-23,Billing,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-23,Meter Reading,Team Gamma,Correction,Medium,1,synthetic_sample
+2026-12-23,Billing,Team Gamma,Escalation,High,1,synthetic_sample
+2026-12-23,Billing,Team Alpha,Escalation,Medium,1,synthetic_sample
+2026-12-23,Account,Team Beta,Validation,Low,1,synthetic_sample
+2026-12-23,Account,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-23,Billing,Team Alpha,Validation,Low,1,synthetic_sample
+2026-12-23,Tariff,Team Beta,Validation,Medium,1,synthetic_sample
+2026-12-23,Meter Reading,Team Beta,Validation,High,1,synthetic_sample
+2026-12-23,Billing,Team Alpha,Validation,High,1,synthetic_sample
+2026-12-23,Account,Team Gamma,Correction,Medium,1,synthetic_sample

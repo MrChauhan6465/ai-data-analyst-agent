@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+outputs/
+.env
+*.zip
+
+# Personal reference only - not part of the public project
+ai-data-analyst-agent-learning-guide.pdf
+
+# Personal / publishing notes - not part of the public project
+LINKEDIN-POST.md
+GITHUB-READY.md

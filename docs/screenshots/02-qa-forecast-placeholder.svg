@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-label="Q and A and forecast screenshot placeholder">
+  <rect width="1280" height="720" fill="#111827"/>
+  <rect x="48" y="48" width="1184" height="624" rx="24" fill="#ffffff"/>
+  <g font-family="Arial, sans-serif">
+    <text x="88" y="112" font-size="36" font-weight="700" fill="#0f172a">Ask the agent · Forecast with evidence</text>
+    <rect x="88" y="150" width="1104" height="86" rx="18" fill="#eff6ff"/>
+    <text x="124" y="202" font-size="28" fill="#1e3a8a">“Sales dropping why, predict next 3 months, what should we do?”</text>
+    <rect x="88" y="268" width="530" height="300" rx="18" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="124" y="318" font-size="27" font-weight="700" fill="#0f172a">Answer + table + chart</text>
+    <text x="124" y="370" font-size="24" fill="#475569">✓ Numbers computed with Pandas</text>
+    <text x="124" y="418" font-size="24" fill="#475569">✓ English / Hindi / Hinglish</text>
+    <text x="124" y="466" font-size="24" fill="#475569">✓ Refuses missing columns</text>
+    <text x="124" y="514" font-size="24" fill="#475569">✓ Planner trace shown</text>
+    <rect x="662" y="268" width="530" height="300" rx="18" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="698" y="318" font-size="27" font-weight="700" fill="#0f172a">7-model leaderboard</text>
+    <polyline points="710,500 800,455 890,470 980,390 1080,350 1150,330" fill="none" stroke="#16a34a" stroke-width="8" stroke-linecap="round"/>
+    <text x="698" y="535" font-size="24" fill="#475569">Backtest MAPE · range · honest refusal</text>
+    <text x="640" y="635" text-anchor="middle" font-size="24" fill="#64748b">SCREENSHOT PLACEHOLDER — replace with 02-qa-forecast.png</text>
+  </g>
+</svg>
