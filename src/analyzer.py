@@ -20,10 +20,38 @@ def is_id_like(column: str) -> bool:
     name = re.sub(r"[^a-z0-9]+", " ", str(column).lower()).strip()
     return (name in {"id", "postal code", "zip code", "zip", "pin code",
                      "pincode", "year", "phone", "mobile", "email",
-                     "email address", "url", "website"}
+                     "email address", "url", "website",
+                     # Row-number columns exported by Excel/pandas are
+                     # labels, never measures: an "Index" KPI averaging
+                     # 1..N was the call-center failure. Exact names
+                     # only, so "Price Index" stays a real measure.
+                     "index", "unnamed 0", "unnamed", "sr no", "s no",
+                     "sr number", "serial number", "serial no",
+                     "row number", "row no", "row id"}
             or name.endswith(" email")
             or name.endswith(" id") or name.endswith(" code")
             and any(w in name for w in ("postal", "zip", "pin")))
+
+
+def is_row_index_column(df: pd.DataFrame, column: str) -> bool:
+    """Sequential 0/1..N row-number column, whatever it is called.
+
+    Only when the name also looks like a row label (index/sr/serial/
+    row/unnamed/#): a genuine sequential measure (day number, call
+    count climbing by 1) must not be swallowed by shape alone.
+    """
+    if column not in df.columns:
+        return False
+    if is_id_like(column):
+        return True
+    name = re.sub(r"[^a-z0-9#]+", " ", str(column).lower()).strip()
+    if not any(w in name for w in ("index", "serial", "row", "#")):
+        return False
+    vals = pd.to_numeric(df[column], errors="coerce").dropna()
+    if len(vals) < 3 or len(vals) != len(df):
+        return False
+    diffs = vals.diff().dropna()
+    return bool((diffs == 1).all() and vals.iloc[0] in (0, 1))
 
 
 def is_cleaning_flag(column: str) -> bool:
@@ -65,6 +93,120 @@ def is_geo_column(column: str, series: pd.Series | None = None) -> bool:
     return False
 
 
+# ------------------------------------------------------------- durations
+# Call-center / ops files store durations as clock strings
+# ("00:05:32"), Excel time cells (datetime on 1899-12-30/1900-01-01)
+# or timedeltas. pd.to_datetime happily parses "00:05:32" as TODAY
+# at 00:05, so duration columns became fake date columns: trend by
+# duration-date, no duration KPI, Q&A refused "no duration measure".
+_DURATION_PHRASES = (
+    "duration", "handle time", "handling time", "talk time",
+    "wait time", "waiting time", "hold time", "response time",
+    "resolution time", "time taken", "elapsed", "turnaround",
+    "average handle", "avg handle", "aht", "tat",
+    # Average speed of answer is elapsed queue time, not a clock
+    # time-of-day: "Answer Speed (AVG)" 00:01:32 must never become
+    # a calendar date or vanish as a category.
+    "answer speed", "speed of answer", "average speed of answer",
+    "avg speed of answer", "queue time", "waiting duration",
+    "talk duration", "call duration")
+_TIME_ONLY_RE = re.compile(
+    r"^\d{1,3}:\d{2}(:\d{2})?(\.\d+)?\s*(am|pm)?$", re.I)
+
+
+def _duration_name(column) -> bool:
+    name = f" {_norm_name(column)} "
+    if any(h in name for h in (" start", " end", " timestamp",
+                               " date", "created", "updated")):
+        return False
+    return any(p in name for p in _DURATION_PHRASES)
+
+
+def _time_only_share(series: pd.Series) -> float:
+    values = series.dropna()
+    if not len(values):
+        return 0.0
+    if pd.api.types.is_timedelta64_dtype(series):
+        return 1.0
+    text = values.astype(str).str.strip()
+    return float(text.str.match(_TIME_ONLY_RE).mean())
+
+
+def is_duration_column(df: pd.DataFrame, column: str) -> bool:
+    """Duration measure (minutes after clean()), never a date.
+
+    Strong name (Call Duration / Avg Handle Time / Response Time)
+    plus time-like, timedelta, Excel-epoch-datetime or numeric
+    values. A bare time-of-day column ("Call Time" 09:15) is NOT
+    claimed: that is a start time, not a duration.
+    """
+    if column not in df.columns or not _duration_name(column):
+        return False
+    series = df[column]
+    if pd.api.types.is_numeric_dtype(series):
+        return True
+    if pd.api.types.is_timedelta64_dtype(series):
+        return True
+    if pd.api.types.is_datetime64_any_dtype(series):
+        dates = pd.to_datetime(series, errors="coerce").dropna()
+        if not len(dates):
+            return False
+        # Excel time cells land on the 1899/1900 epoch (or one single
+        # day); real timestamps spread over the file's actual dates.
+        return bool(dates.dt.year.max() <= 1901
+                    or dates.dt.normalize().nunique() == 1)
+    return _time_only_share(series) >= 0.8
+
+
+def _duration_value_minutes(value) -> float:
+    if value is None:
+        return float("nan")
+    try:
+        if pd.isna(value):
+            return float("nan")
+    except (TypeError, ValueError):
+        pass
+    if isinstance(value, pd.Timedelta):
+        return value.total_seconds() / 60.0
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)  # already numeric: unit is the column's own
+    text = str(value).strip().lower()
+    if not text or text in JUNK_CATEGORY_VALUES:
+        return float("nan")
+    m = re.match(r"^(-)?(\d{1,3}):(\d{2})(?::(\d{2}(?:\.\d+)?))?$", text)
+    if m:  # HH:MM:SS, or MM:SS when only two parts (duration context)
+        sign = -1 if m.group(1) else 1
+        a, b, c = int(m.group(2)), int(m.group(3)), m.group(4)
+        if c is not None:
+            return sign * (a * 60 + b + float(c) / 60.0)
+        return sign * (a + b / 60.0)
+    total, matched = 0.0, False
+    for amount, unit in re.findall(
+            r"([\d.]+)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes|"
+            r"s|sec|secs|second|seconds)\b", text):
+        matched = True
+        factor = (60.0 if unit.startswith("h") else
+                  1.0 if unit.startswith("m") else 1 / 60.0)
+        total += float(amount) * factor
+    if matched:
+        return total
+    try:
+        return float(text.replace(",", ""))
+    except ValueError:
+        return float("nan")
+
+
+def parse_duration_minutes(series: pd.Series) -> pd.Series:
+    """Duration column -> float minutes (NaN where unparseable)."""
+    if pd.api.types.is_timedelta64_dtype(series):
+        return series.dt.total_seconds() / 60.0
+    if pd.api.types.is_datetime64_any_dtype(series):
+        dates = pd.to_datetime(series, errors="coerce")
+        base = dates.dt.normalize().min()
+        return (dates - base).dt.total_seconds() / 60.0
+    return series.apply(_duration_value_minutes).astype(float)
+
+
 _TEXT_HINTS = {"review", "comment", "comments", "feedback", "description",
                "notes", "note", "text", "message", "remark", "remarks",
                "address", "summary", "caption", "tweet", "post"}
@@ -101,6 +243,11 @@ _LEVEL_TOKENS_ALL = {
     "experience", "duration", "weight", "height", "salary", "wage",
     "attendance", "rainfall", "precipitation", "ease", "nps",
     "latitude", "longitude", "lat", "lng", "lon",
+    # Call-center / ops levels: averaged (weighted by call volume
+    # when aggregated), never summed across agent-days.
+    "aht", "handle", "handling", "talk", "wait", "waiting", "hold",
+    "elapsed", "turnaround", "csat", "fcr", "occupancy", "abandon",
+    "response", "resolution", "speed",
 }
 _RATE_TOKENS = {"percent", "pct", "rate", "ratio", "margin", "discount",
                 "positivity", "share", "proportion"}
@@ -120,6 +267,8 @@ def measure_kind(df: pd.DataFrame, column: str | None) -> str:
     """
     if not column or column not in df.columns:
         return "flow"
+    if is_id_like(column) or is_row_index_column(df, column):
+        return "id"
     if is_geo_column(column):
         return "geo"
     if is_binary_measure(df, column):
@@ -134,7 +283,17 @@ def measure_kind(df: pd.DataFrame, column: str | None) -> str:
         return "cumulative"
     if name in {"close", "adj close", "closing price", "last price"}:
         return "level"
-    if tokens & _RATE_TOKENS or "%" in str(column):
+    # Count columns are flows even when the outcome word is also an
+    # ops level ("Abandoned Calls" is a count to total, while
+    # "Abandonment Rate" below is a rate to average).
+    if tokens & {"calls", "tickets", "orders", "requests", "leads",
+                 "sessions", "visits"} and not tokens & {
+            "avg", "average", "rate", "percent", "pct", "duration",
+            "time", "speed", "level", "score"}:
+        return "flow"
+    if ("service level" in name or tokens & {
+            "sla", "fcr", "occupancy", "abandonment"}
+            or tokens & _RATE_TOKENS or "%" in str(column)):
         return "rate"
     if tokens & _LEVEL_TOKENS_ALL:
         return "level"
@@ -150,6 +309,8 @@ def default_aggregation(df: pd.DataFrame, column: str | None) -> str:
     """sum | mean | last | max | min for this column."""
     kind = measure_kind(df, column)
     name = _norm_name(column or "")
+    if kind == "id":
+        return "count"
     if kind == "cumulative":
         return "last"
     if kind in ("rate", "binary"):
@@ -177,7 +338,7 @@ def latest_value(df: pd.DataFrame, column: str,
     if column not in df.columns:
         return None
     work = df.copy()
-    prof_dates = [c for c in work.columns if _looks_like_date(work[c])]
+    prof_dates = [c for c in work.columns if _looks_like_date(work[c], c)]
     if prof_dates:
         work[prof_dates[0]] = pd.to_datetime(work[prof_dates[0]],
                                              errors="coerce")
@@ -196,6 +357,224 @@ def latest_value(df: pd.DataFrame, column: str,
         return float(latest.mean())
     vals = vals.dropna()
     return float(vals.iloc[-1]) if len(vals) else None
+
+
+# ------------------------------------------------------- weighted means
+# Aggregated ops rows (one row per agent-day) carry an average/rate
+# plus the volume behind it. A simple mean of Avg Handle Time over
+# agent-days lets a 10-call day outweigh a 100-call day: AHT 5 min on
+# 100 calls + 10 min on 10 calls is 5.45 min, not 7.5. Same for
+# CSAT %/SLA %/FCR %/abandon %. Weight by the matching denominator.
+_OFFERED_HINTS = ("incoming calls", "calls incoming", "offered calls",
+                  "calls offered", "total calls", "call volume",
+                  "calls received", "received calls")
+_ANSWERED_HINTS = ("answered calls", "calls answered", "handled calls",
+                   "calls handled", "total calls", "call volume")
+_WEIGHT_HINTS = (
+    # Denominator semantics matter: answer/abandonment/service-level
+    # rates are shares of offered/incoming calls, while talk/handle
+    # averages only exist for answered/handled calls. Weighting
+    # Answer Rate by Answered Calls overstates it.
+    (("answer rate", "abandonment", "abandon rate", "service level",
+      "sla"), _OFFERED_HINTS + _ANSWERED_HINTS),
+    (("waiting", "wait time", "queue"), _OFFERED_HINTS + _ANSWERED_HINTS),
+    (("answer speed", "speed of answer", "talk", "handle", "aht",
+      "fcr"), _ANSWERED_HINTS + _OFFERED_HINTS),
+    (("csat", "satisfaction"), ("survey responses", "responses",
+     "respondents") + _ANSWERED_HINTS),
+    (("abandon",), _OFFERED_HINTS + _ANSWERED_HINTS),
+    ((), _ANSWERED_HINTS + _OFFERED_HINTS + (
+        "calls", "tickets handled", "tickets", "responses",
+        "respondents", "volume", "quantity", "qty", "units",
+        "orders", "count")),
+)
+
+
+def weight_column_for(df: pd.DataFrame,
+                      measure: str | None) -> str | None:
+    """Denominator column to weight an average/rate by, or None.
+
+    Only level/rate/binary measures are weighted (flows are summed),
+    the weight must be a real count column, and the rows must look
+    aggregated (weights above 1) — row-level call data with no
+    volume column keeps the honest simple mean.
+    """
+    if not measure or measure not in df.columns:
+        return None
+    if measure_kind(df, measure) not in ("level", "rate", "binary"):
+        return None
+    if "discount" in _norm_name(measure):
+        return None  # weighted_discount() owns that denominator
+    # Only ops/rate averages have a volume denominator. A temperature
+    # must not become "weighted by units generated" just because a
+    # units column exists; salary/marks/age/price stay plain means.
+    _mtokens = set(_norm_name(measure).split())
+    if not (_mtokens & {"aht", "handle", "handling", "talk", "wait",
+                        "waiting", "queue", "response", "resolution",
+                        "duration", "csat", "satisfaction", "sla",
+                        "fcr", "occupancy", "abandonment", "abandon",
+                        "conversion", "accuracy", "attendance",
+                        "attrition", "churn", "rating"}
+            or "service level" in _norm_name(measure)
+            or "answer speed" in _norm_name(measure)
+            or "answer rate" in _norm_name(measure)):
+        return None
+    prof = profile(df)
+    mname = _norm_name(measure)
+    hints: tuple = _WEIGHT_HINTS[-1][1]
+    for keys, options in _WEIGHT_HINTS:
+        if keys and any(key in mname for key in keys):
+            hints = options
+            break
+    for hint in hints:
+        for col in prof.numeric_cols:
+            if col == measure or measure_kind(df, col) != "flow":
+                continue
+            if hint in _norm_name(col):
+                vals = pd.to_numeric(df[col], errors="coerce").dropna()
+                if len(vals) and float(vals.sum()) > len(df) \
+                        and float(vals.max()) > 1:
+                    return col
+    return None
+
+
+def weighted_mean(df: pd.DataFrame, measure: str | None,
+                  group_by: str | None = None):
+    """(value_or_series, weight_column_or_None) for an average.
+
+    Weighted by call/ticket/response volume when the file carries
+    it; otherwise the plain mean and weight None, so callers label
+    honestly which one they are showing.
+    """
+    if not measure or measure not in df.columns:
+        return (pd.Series(dtype=float), None) if group_by else (None, None)
+    values = pd.to_numeric(df[measure], errors="coerce")
+    weight = weight_column_for(df, measure)
+    if weight:
+        weights = pd.to_numeric(df[weight], errors="coerce")
+        work = pd.DataFrame({"v": values, "w": weights})
+        if group_by:
+            work["g"] = df[group_by]
+            work = work.dropna(subset=["g", "v", "w"])
+            work = work[work["w"] > 0]
+            grouped = work.groupby("g").apply(
+                lambda x: float((x["v"] * x["w"]).sum() / x["w"].sum()),
+                include_groups=False).dropna()
+            grouped.index.name = group_by
+            return grouped, weight
+        work = work.dropna()
+        work = work[work["w"] > 0]
+        if len(work) and float(work["w"].sum()):
+            return (float((work["v"] * work["w"]).sum()
+                          / work["w"].sum()), weight)
+    if group_by:
+        series = (pd.DataFrame({"g": df[group_by], "v": values})
+                  .dropna(subset=["g"]).groupby("g")["v"].mean()
+                  .dropna())
+        series.index.name = group_by
+        return series, None
+    vals = values.dropna()
+    return (float(vals.mean()) if len(vals) else None), None
+
+
+def is_percent_measure(df: pd.DataFrame, column: str | None) -> bool:
+    """Rate/service-level/CSAT-% style measure shown with a % sign."""
+    if not column or column not in df.columns:
+        return False
+    name = _norm_name(column)
+    return ("%" in str(column) or measure_kind(df, column) == "rate"
+            or "service level" in name
+            or bool(set(name.split()) & {"sla", "fcr", "occupancy",
+                                         "abandonment"}))
+
+
+def percent_scale(df: pd.DataFrame, column: str | None) -> float:
+    """100 for a 0-1 stored rate, 1 for percent points / non-rates."""
+    if not is_percent_measure(df, column):
+        return 1.0
+    vals = pd.to_numeric(df[column], errors="coerce").dropna()
+    return 100.0 if len(vals) and float(vals.abs().max()) <= 1 else 1.0
+
+
+def _find_ops_col(df, phrases, exclude=()):
+    prof = profile(df)
+    for phrase in phrases:
+        for col in prof.numeric_cols:
+            if col in exclude:
+                continue
+            if phrase in _norm_name(col):
+                return col
+    return None
+
+
+def call_center_metrics(df: pd.DataFrame) -> dict:
+    """Structural call-center aggregate metrics, or {} if not that shape.
+
+    Detected from count columns (incoming/offered, answered/handled,
+    abandoned), not one exact file. Rates are derived from counts so
+    they reconcile; service level is weighted by incoming/offered
+    calls, answer-speed/talk by answered calls, waiting by incoming
+    calls (abandoned callers waited too). Denominators are returned
+    so every surface can state them instead of hiding the choice.
+    """
+    incoming = _find_ops_col(df, ("incoming calls", "calls incoming",
+                                  "offered calls", "calls offered",
+                                  "calls received", "received calls",
+                                  "total calls"))
+    answered = _find_ops_col(df, ("answered calls", "calls answered",
+                                  "handled calls", "calls handled"),
+                             exclude=(incoming,))
+    abandoned = _find_ops_col(df, ("abandoned calls", "calls abandoned",
+                                   "abandon calls"),
+                              exclude=(incoming, answered))
+    if sum(c is not None for c in (incoming, answered, abandoned)) < 2:
+        return {}
+    def total(col):
+        return (float(pd.to_numeric(df[col], errors="coerce").sum())
+                if col else None)
+    inc, ans, ab = total(incoming), total(answered), total(abandoned)
+    if inc is None and ans is not None and ab is not None:
+        inc = ans + ab
+    if ans is None and inc is not None and ab is not None:
+        ans = inc - ab
+    if ab is None and inc is not None and ans is not None:
+        ab = inc - ans
+    out = {"ok": True, "incoming_col": incoming,
+           "answered_col": answered, "abandoned_col": abandoned,
+           "incoming": inc, "answered": ans, "abandoned": ab,
+           "answer_rate_pct": (ans / inc * 100 if inc and ans is not None
+                               else None),
+           "abandonment_rate_pct": (ab / inc * 100
+                                    if inc and ab is not None else None),
+           "reconciliation_diff": (inc - ans - ab
+                                   if None not in (inc, ans, ab) else None)}
+    if incoming and answered and abandoned:
+        lhs = pd.to_numeric(df[incoming], errors="coerce")
+        rhs = (pd.to_numeric(df[answered], errors="coerce")
+               + pd.to_numeric(df[abandoned], errors="coerce"))
+        out["reconciliation_rows"] = int(
+            ((lhs - rhs).abs() > 0.5).sum())
+    else:
+        out["reconciliation_rows"] = 0
+    service = _find_ops_col(df, ("service level", "sla"))
+    if service:
+        value, weight = weighted_mean(df, service)
+        out.update({"service_level_col": service,
+                    "service_level_pct": (value * percent_scale(df, service)
+                                          if value is not None else None),
+                    "service_level_weight": weight})
+    for key, phrases in (
+            ("answer_speed", ("answer speed", "speed of answer")),
+            ("talk_duration", ("talk duration", "talk time")),
+            ("waiting_time", ("waiting time", "wait time", "queue time")),
+            ("handle_time", ("handle time", "handling time", "aht"))):
+        col = _find_ops_col(df, phrases)
+        if col:
+            value, weight = weighted_mean(df, col)
+            out[key + "_col"] = col
+            out[key] = value
+            out[key + "_weight"] = weight
+    return out
 
 
 _CURRENCY_CODES = {"inr": "INR", "rs": "INR", "rupee": "INR",
@@ -371,8 +750,9 @@ def pretty_label(column: str | None) -> str:
                        flags=re.I).strip()
     if label.islower():
         label = label.title()
-    label = re.sub(r"\bNps\b", "NPS", label)
-    label = re.sub(r"\bAqi\b", "AQI", label)
+    for _acro in ("NPS", "AQI", "RCA", "SLA", "CSAT", "KPI", "CRM", "FCR", "AHT", "OHLCV"):
+        label = re.sub(rf"\b{_acro.title()}\b", _acro, label)
+    label = re.sub(r"\bIot\b", "IoT", label)
     if _norm_name(raw) in ("nps score", "nps"):
         label = "NPS Score (0–10)" if "score" in _norm_name(raw) else "NPS"
     elif unit and f"({unit})" not in label:
@@ -475,7 +855,13 @@ def load_table(source, filename: str = "") -> pd.DataFrame:
     return df.reset_index(drop=True)
 
 
-def _looks_like_date(series: pd.Series) -> bool:
+def _looks_like_date(series: pd.Series, column: str | None = None) -> bool:
+    # Durations are not dates: "00:05:32" parses as today 00:05 and
+    # Excel time cells as 1899-12-30, which invented a fake date axis.
+    if column is not None and _duration_name(column):
+        return False
+    if _time_only_share(series) >= 0.8:
+        return False
     if pd.api.types.is_datetime64_any_dtype(series):
         return True
     if not (series.dtype == object or pd.api.types.is_string_dtype(series)):
@@ -500,20 +886,29 @@ class Profile:
     flag_cols: list = field(default_factory=list)
     text_cols: list = field(default_factory=list)
     geo_cols: list = field(default_factory=list)
+    duration_cols: list = field(default_factory=list)
 
 
 def profile(df: pd.DataFrame) -> Profile:
+    """Classify every column once so later steps share one truth.
+
+    IDs, flags, dates, durations, geo and text are separated from
+    real measures before KPIs/charts/Q&A choose anything.
+    """
     numeric, categorical, dates, ids, flags = [], [], [], [], []
-    text, geo = [], []
+    text, geo, durations = [], [], []
     for col in df.columns:
         if is_cleaning_flag(col):
             flags.append(col)
         elif is_geo_column(col):
             geo.append(col)
-        elif is_id_like(col):
+        elif is_id_like(col) or is_row_index_column(df, col):
             ids.append(col)
             categorical.append(col)
-        elif _looks_like_date(df[col]):
+        elif is_duration_column(df, col):
+            durations.append(col)
+            numeric.append(col)
+        elif _looks_like_date(df[col], col):
             dates.append(col)
         elif pd.api.types.is_bool_dtype(df[col]):
             categorical.append(col)
@@ -535,6 +930,7 @@ def profile(df: pd.DataFrame) -> Profile:
         flag_cols=flags,
         text_cols=text,
         geo_cols=geo,
+        duration_cols=durations,
     )
 
 
@@ -705,6 +1101,36 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
         columns.append(label if seen[label] == 1
                        else f"{label} ({seen[label]})")
     out.columns = columns
+    # Durations first: clock strings / Excel time cells / timedeltas
+    # become numeric minutes (or the unit the header states) before
+    # profiling, so they can never be parsed as calendar dates.
+    _renames = {}
+    for col in list(out.columns):
+        if not is_duration_column(out, col) or \
+                pd.api.types.is_numeric_dtype(out[col]):
+            continue
+        minutes = parse_duration_minutes(out[col])
+        name = _norm_name(col)
+        if any(w in name for w in ("second", "seconds", " sec", " secs")) \
+                or name.endswith((" sec", " secs")):
+            out[col] = (minutes * 60).round(2)
+        elif any(w in name for w in ("hour", "hours", " hr", " hrs")):
+            out[col] = (minutes / 60).round(4)
+        elif any(w in name for w in ("minute", "minutes", " min", " mins")):
+            out[col] = minutes.round(2)
+        elif (any(w in name for w in ("response", "wait", "waiting"))
+              and minutes.dropna().median() < 1) or \
+                (any(w in name for w in ("answer speed",
+                                         "speed of answer"))
+                 and minutes.dropna().median() < 2):
+            # Sub-minute response/wait reads better in seconds.
+            out[col] = (minutes * 60).round(1)
+            _renames[col] = f"{col} (seconds)"
+        else:
+            out[col] = minutes.round(2)
+            _renames[col] = f"{col} (minutes)"
+    if _renames:
+        out = out.rename(columns=_renames)
     # Currency stated on the amount cells ("₹1,200") must survive the
     # numeric conversion below, or KPIs lose the ₹ the file stated.
     _stated_currency = currency_info(out).get("code")
@@ -795,8 +1221,11 @@ _MEASURE_HINTS = ["new cases", "daily cases", "cases", "sales",
                   "fee", "close", "generated", "consumption",
                   "temperature", "satisfaction", "rating", "salary",
                   "payroll", "cost", "footfall", "reading", "aqi",
-                  "rainfall", "quantity", "qty", "units", "volume",
-                  "value", "price", "total"]
+                  "rainfall", "incoming calls", "offered calls",
+                  "calls handled", "calls answered",
+                  "total calls", "call volume", "duration",
+                  "handle time", "csat", "sla", "quantity", "qty",
+                  "units", "volume", "value", "price", "total"]
 # Never headline these when anything else exists: cumulative totals
 # (summed = double-count), balance, OHLC open/high/low, discount/rate.
 _DEPRIORITISE = {"open", "high", "low", "discount", "percent", "pct",
@@ -804,6 +1233,11 @@ _DEPRIORITISE = {"open", "high", "low", "discount", "percent", "pct",
 
 
 def pick_measure(df: pd.DataFrame, prof: Profile | None = None) -> str | None:
+    """Choose the headline measure a stakeholder would ask for first.
+
+    Flow measures win over levels/rates; cumulative and geo columns
+    are excluded because headlining them invites false totals.
+    """
     prof = prof or profile(df)
     if not prof.numeric_cols:
         return None
@@ -950,6 +1384,50 @@ def data_definitions(df: pd.DataFrame) -> list[str]:
             lines.append("Coordinate column(s) "
                          + ", ".join(pretty_label(c) for c in prof.geo_cols)
                          + " locate records; they are never summed.")
+        if prof.duration_cols:
+            lines.append("Duration column(s) "
+                         + ", ".join(pretty_label(c)
+                                     for c in prof.duration_cols)
+                         + " are elapsed time, not calendar dates; "
+                         "clock values were converted to the unit in "
+                         "the column name and averaged, never summed "
+                         "as dates.")
+        _weights = {weight_column_for(df, c) for c in prof.numeric_cols}
+        _weights.discard(None)
+        if _weights:
+            lines.append("Weighted averages: average/rate KPIs (handle "
+                         "time, CSAT, SLA, FCR) are weighted by "
+                         + ", ".join(pretty_label(w) for w in _weights)
+                         + ", so a high-volume agent-day counts more "
+                         "than a low-volume one; a simple row average "
+                         "would misstate them.")
+        if prof.id_cols:
+            lines.append("Identifier/row-number column(s) "
+                         + ", ".join(pretty_label(c) for c in prof.id_cols)
+                         + " are labels only — never averaged or "
+                         "headline KPIs.")
+        _ops = call_center_metrics(df)
+        if _ops.get("ok"):
+            lines.append(
+                "Call-center formulas: Answer rate = Answered / "
+                "Incoming calls; Abandonment rate = Abandoned / "
+                "Incoming calls; Service level is weighted by "
+                "Incoming calls; Answer Speed and Talk Duration are "
+                "weighted by Answered calls; Waiting Time is "
+                "weighted by Incoming calls (abandoned callers "
+                "waited too). Reconciliation: Incoming "
+                f"{format_number(_ops['incoming'])} = Answered "
+                f"{format_number(_ops['answered'])} + Abandoned "
+                f"{format_number(_ops['abandoned'])}"
+                + (f" (difference {format_number(_ops['reconciliation_diff'])}; "
+                   f"{_ops['reconciliation_rows']} row(s) do not reconcile)."
+                   if _ops.get("reconciliation_diff") else
+                   " — reconciles exactly."))
+            if not prof.date_cols:
+                lines.append(
+                    "No real date column in this call-center file, so "
+                    "trend/forecast/month comparison are disabled; "
+                    "row order/Index is not treated as time.")
         lines.append(f"Main measure: {pretty_label(measure)}"
                      + (" (* = derived, see formula above)."
                         if "(derived)" in measure else "."))
@@ -1113,7 +1591,14 @@ def monthly_measure_series(df: pd.DataFrame, measure: str | None,
         else:
             series = work.groupby(period)[measure].last()
     elif aggregation in ("mean", "max", "min"):
-        series = work.groupby(period)[measure].agg(aggregation)
+        if aggregation == "mean" and weight_column_for(work, measure):
+            _w = weight_column_for(work, measure)
+            work["_period"] = work[date_col].dt.to_period(
+                "M").dt.end_time.dt.normalize()
+            series, _ = weighted_mean(work, measure, group_by="_period")
+            series.index.name = date_col
+        else:
+            series = work.groupby(period)[measure].agg(aggregation)
     else:
         series = work.groupby(period)[measure].sum()
     if series.empty:
@@ -1196,8 +1681,16 @@ def entity_trend_data(df: pd.DataFrame, measure: str | None,
         return None
     grouped = work.groupby(
         [pd.Grouper(key=date_col, freq="ME"), work[entity].astype(str)])
-    series = getattr(grouped[measure],
-                     "last" if aggregation == "last" else aggregation)()
+    if aggregation == "mean" and weight_column_for(work, measure):
+        _w = weight_column_for(work, measure)
+        _num = grouped.apply(
+            lambda x: float((x[measure] * x[_w]).sum()),
+            include_groups=False)
+        _den = grouped[_w].sum().replace(0, pd.NA)
+        series = (_num / _den).dropna()
+    else:
+        series = getattr(grouped[measure],
+                         "last" if aggregation == "last" else aggregation)()
     wide = series.unstack()
     if wide.empty or wide.shape[1] < 2:
         return None
@@ -1244,7 +1737,13 @@ def category_data(df: pd.DataFrame, category: str | None = None,
     if agg == "count" or not measure:
         series = work.groupby(category).size()
     elif agg in ("mean", "max", "min"):
-        series = work.groupby(category)[measure].agg(agg)
+        if agg == "mean":
+            # Aggregated agent-days: weight by call volume, not rows.
+            series, _w = weighted_mean(work, measure, group_by=category)
+            if not _w:
+                series = work.groupby(category)[measure].mean()
+        else:
+            series = work.groupby(category)[measure].agg(agg)
     elif agg == "last":
         if prof.date_cols:
             work[prof.date_cols[0]] = pd.to_datetime(
@@ -1299,14 +1798,17 @@ def insights(df: pd.DataFrame) -> list[str]:
                        if _partial else "")
     if kind == "cumulative":
         latest = latest_value(df, measure, entity=_entity_col(df, prof))
-        out.append(f"Latest {label} is {format_number(latest)} "
+        out.append(f"Latest {label} is {_sym}{format_number(latest)} "
                    "(cumulative — latest value, never summed across days).")
     elif kind in ("level", "rate"):
-        out.append(f"Average {label} is "
-                   f"{format_number(df[measure].mean())} across "
-                   f"{format_number(len(df))} records "
-                   f"(range {format_number(df[measure].min())}–"
-                   f"{format_number(df[measure].max())}).")
+        _avg, _weight = weighted_mean(df, measure)
+        out.append(f"{'Weighted average' if _weight else 'Average'} "
+                   f"{label} is {_sym}{format_number(_avg)}"
+                   + (f" (weighted by {pretty_label(_weight)})"
+                      if _weight else "")
+                   + f" across {format_number(len(df))} records "
+                   f"(range {_sym}{format_number(df[measure].min())}–"
+                   f"{_sym}{format_number(df[measure].max())}).")
     elif is_binary_measure(df, measure):
         out.append(f"{label} rate is {df[measure].mean() * 100:.1f}% "
                    f"({format_number(total)} of {format_number(len(df))} "
@@ -1320,7 +1822,7 @@ def insights(df: pd.DataFrame) -> list[str]:
     if profit_col and total and kind == "flow":
         margin = float(df[profit_col].sum() / total * 100)
         out.append(f"Total {pretty_label(profit_col)} is "
-                   f"{format_number(df[profit_col].sum())} — "
+                   f"{_sym}{format_number(df[profit_col].sum())} — "
                    f"{margin:.1f}% margin on {label}.")
     _wd, _weighted = weighted_discount(df)
     if _wd is not None:
@@ -1339,7 +1841,7 @@ def insights(df: pd.DataFrame) -> list[str]:
             share = cat.iloc[0]["value"] / total * 100
             out.append(f"Top {pretty_label(first_col)} is "
                        f"'{cat.iloc[0][first_col]}' with "
-                       f"{format_number(cat.iloc[0]['value'])} "
+                       f"{_sym}{format_number(cat.iloc[0]['value'])} "
                        f"({share:.1f}% of {label}).")
         else:
             _agg_word = {"mean": "average", "last": "latest",
@@ -1348,7 +1850,7 @@ def insights(df: pd.DataFrame) -> list[str]:
             out.append(f"Highest {_agg_word} {label} by "
                        f"{pretty_label(first_col)}: "
                        f"'{cat.iloc[0][first_col]}' at "
-                       f"{format_number(cat.iloc[0]['value'])}.")
+                       f"{_sym}{format_number(cat.iloc[0]['value'])}.")
         if profit_col and kind == "flow":
             margins = category_data(df, category=first_col, measure=profit_col,
                                     agg="ratio", denominator=measure, top_n=50)
@@ -1373,14 +1875,14 @@ def insights(df: pd.DataFrame) -> list[str]:
             if not second.empty:
                 out.append(f"Top {pretty_label(others[0])} is "
                            f"'{second.iloc[0][others[0]]}' with "
-                           f"{format_number(second.iloc[0]['value'])}.")
+                           f"{_sym}{format_number(second.iloc[0]['value'])}.")
     yoy = growth_summary(df, measure=measure)
     if yoy.get("ok"):
         line = (f"Year-on-year: latest 12 months {label} "
-                f"{format_number(yoy['latest_12m'])} vs prior 12 months "
-                f"{format_number(yoy['prior_12m'])} "
+                f"{_sym}{format_number(yoy['latest_12m'])} vs prior 12 months "
+                f"{_sym}{format_number(yoy['prior_12m'])} "
                 f"({yoy['change_pct']:+.1f}%, "
-                f"{format_number(yoy['change'])}).")
+                f"{_sym}{format_number(yoy['change'])}).")
         offsets = yoy.get("category_offsets") or []
         if offsets:
             pos = [o for o in offsets if o["change"] > 0]
@@ -1388,11 +1890,11 @@ def insights(df: pd.DataFrame) -> list[str]:
             parts = []
             if pos:
                 parts.append("growth from " + ", ".join(
-                    f"{o['category']} +{format_number(o['change'])}"
+                    f"{o['category']} +{_sym}{format_number(o['change'])}"
                     for o in pos))
             if neg:
                 parts.append("offset by " + ", ".join(
-                    f"{o['category']} {format_number(o['change'])}"
+                    f"{o['category']} {_sym}{format_number(o['change'])}"
                     for o in neg))
             if parts:
                 line += " Category offset: " + "; ".join(parts) + "."
@@ -1407,7 +1909,8 @@ def insights(df: pd.DataFrame) -> list[str]:
             change = (recent - prev) / abs(prev) * 100
             out.append(f"Last 3 months {label} is {change:+.1f}% vs the "
                        f"previous 3 months "
-                       f"({format_number(recent)} vs {format_number(prev)})."
+                       f"({_sym}{format_number(recent)} vs "
+                       f"{_sym}{format_number(prev)})."
                        + _partial_suffix)
     elif len(trend) >= 2:
         first, last = trend["value"].iloc[0], trend["value"].iloc[-1]

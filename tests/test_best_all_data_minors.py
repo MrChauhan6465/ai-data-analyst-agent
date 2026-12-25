@@ -178,7 +178,7 @@ def test_generic_csat_resolution_kpis():
         "csat_score": rng.integers(1, 6, 300),
         "resolution_hours": rng.uniform(1, 48, 300)})
     labels = [c["label"] for c in dashboard_kpis(clean(df))]
-    assert any("Csat" in label for label in labels)
+    assert any("CSAT" in label for label in labels)
     assert any("Resolution Hours" in label for label in labels)
 
 

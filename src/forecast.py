@@ -624,6 +624,7 @@ def forecast(df: pd.DataFrame, horizon: int = 3, measure: str | None = None,
     if len(hist) < 6:
         return {**base, "ok": False,
                 "reason": f"Only {len(hist)} month(s) of history. Need at least 6 months for an honest forecast."}
+    actual_hist = hist
     work_df, hypo_table, hypo_error = _augment_with_hypothetical(
         df, measure, hypothetical)
     if hypo_error:
@@ -688,7 +689,8 @@ def forecast(df: pd.DataFrame, horizon: int = 3, measure: str | None = None,
             from src.ml_models import ml_forecast_comparison
             ml = ml_forecast_comparison(
                 work_df, horizon=horizon, measure=measure,
-                driver_overrides=driver_overrides)
+                driver_overrides=driver_overrides,
+                backtest_df=df if not hypo_table.empty else None)
         except Exception:
             ml = {"ok": False}
         if ml.get("refused_mape"):
@@ -763,8 +765,10 @@ def forecast(df: pd.DataFrame, horizon: int = 3, measure: str | None = None,
     # Backtest on last 3 months
     backtest = {}
     if len(hist) >= 9:
-        train_v, test_v = values[:-3], values[-3:]
-        bt_pred, _, _, _ = _fit_predict(train_v, months[:-3], 3, bounds)
+        _bt_values = actual_hist["value"].to_numpy(dtype=float)
+        _bt_months = pd.DatetimeIndex(actual_hist["month"])
+        train_v, test_v = _bt_values[:-3], _bt_values[-3:]
+        bt_pred, _, _, _ = _fit_predict(train_v, _bt_months[:-3], 3, bounds)
         mae = float(np.mean(np.abs(test_v - bt_pred)))
         _nz = test_v != 0
         mape = (float(np.mean(np.abs((test_v[_nz] - bt_pred[_nz])

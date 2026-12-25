@@ -12,6 +12,8 @@ types are offered depends on the data kind:
 """
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 
 from src.analyzer import format_compact, format_number, pretty_label
@@ -43,6 +45,7 @@ DEFAULT_CHART = {
 
 
 def available_chart_types(kind: str) -> list[str]:
+    """Chart switcher options for one chart kind (copy, not the table)."""
     if kind not in CHART_TYPES:
         raise ValueError(f"Unknown chart kind: {kind!r}. Use one of {list(CHART_TYPES)}")
     return list(CHART_TYPES[kind])
@@ -181,7 +184,41 @@ def _check_pie_values(data: pd.DataFrame, y) -> None:
             "This data has negative or zero values, so use a bar chart instead.")
 
 
-def _indian_ticks(values, value_format="number"):
+_CURRENCY_BY_CODE = {"INR": "₹", "USD": "$", "EUR": "€", "GBP": "£",
+                     "JPY": "¥", "AED": "د.إ", "SGD": "S$", "AUD": "A$"}
+
+
+def _currency_for(axis_label=None, currency=""):
+    """Explicit symbol wins; else infer from an axis label like
+    'Sales (INR)' so every caller that already labels the currency
+    gets ₹ ticks/labels without extra plumbing."""
+    if currency:
+        return currency
+    m = re.search(r"\(([A-Z]{3})\)", str(axis_label or ""))
+    return _CURRENCY_BY_CODE.get(m.group(1), "") if m else ""
+
+
+def _left_margin(tick_text, minimum=118):
+    """Left margin sized from the widest tick label + axis title.
+
+    A fixed 95px margin clipped the rotated y-axis title in narrow
+    Streamlit columns ('ales (INR)', 'ntity'): tick labels such as
+    '₹1.97 Cr' plus the title need more room than 95px, and
+    automargin alone did not reserve title space in the column.
+    """
+    widest = max((len(str(t)) for t in tick_text), default=0)
+    return min(180, max(minimum, widest * 9 + 62))
+
+
+def _money_text(value, currency=""):
+    text = format_compact(value)
+    if not currency:
+        return text
+    return f"-{currency}{text[1:]}" if text.startswith("-") \
+        else f"{currency}{text}"
+
+
+def _indian_ticks(values, value_format="number", currency=""):
     """Axis ticks from zero with Indian formatting, no false precision."""
     vals = pd.to_numeric(pd.Series(list(values)), errors="coerce").dropna()
     if vals.empty:
@@ -194,7 +231,7 @@ def _indian_ticks(values, value_format="number"):
     if value_format == "percent":
         text = [f"{t:.1f}%" for t in ticks]
     else:
-        text = [format_compact(t) for t in ticks]
+        text = [_money_text(t, currency) for t in ticks]
     return ticks, text
 
 
@@ -207,7 +244,7 @@ def _label_range(values):
     return [lo - span * 0.28 if lo < 0 else 0, hi + span * 0.28]
 
 
-def _value_text(values, value_format="number"):
+def _value_text(values, value_format="number", currency=""):
     out = []
     for v in values:
         try:
@@ -220,11 +257,12 @@ def _value_text(values, value_format="number"):
         elif value_format == "percent":
             out.append(f"{fv:.1f}%")
         else:
-            out.append(format_compact(fv))
+            out.append(_money_text(fv, currency))
     return out
 
 
-def _apply_bar_labels(fig, orientation, value_format="number"):
+def _apply_bar_labels(fig, orientation, value_format="number",
+                      currency=""):
     """One data label per bar, from THAT trace's own values.
 
     px.bar(color=<category>) splits into one trace per category, each
@@ -235,7 +273,7 @@ def _apply_bar_labels(fig, orientation, value_format="number"):
     """
     for trace in fig.data:
         values = trace.x if orientation == "h" else trace.y
-        trace.text = _value_text(list(values), value_format)
+        trace.text = _value_text(list(values), value_format, currency)
         trace.textposition = "outside"
         trace.cliponaxis = False
     return fig
@@ -264,10 +302,12 @@ def apply_chart_theme(fig, template="plotly_white", background="#ffffff",
                       hoverlabel=dict(bgcolor=background,
                                       font=font,
                                       bordercolor=font_color))
-    fig.update_xaxes(tickfont=font, title_font=font,
+    axis_font = dict(font, size=min(text_size, 13))
+    title_font = dict(font, size=min(text_size, 14))
+    fig.update_xaxes(tickfont=axis_font, title_font=title_font,
                      gridcolor="rgba(128,128,128,.35)",
                      linecolor=font_color, zerolinecolor=font_color)
-    fig.update_yaxes(tickfont=font, title_font=font,
+    fig.update_yaxes(tickfont=axis_font, title_font=title_font,
                      gridcolor="rgba(128,128,128,.35)",
                      linecolor=font_color, zerolinecolor=font_color)
     for trace in fig.data:
@@ -296,7 +336,7 @@ def _wrap_label(value, width=18):
 
 def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
                 title: str = "", axis_label: str | None = None,
-                value_format: str = "number"):
+                value_format: str = "number", currency: str = ""):
     """Build a Plotly figure. Generic stakeholder rules for any data:
     value axis from zero, Indian-formatted ticks/labels, stable colors
     per category label, data order preserved, labels not clipped
@@ -319,6 +359,8 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
         y_label = _wrap_label(str(y_label), width=24)
     if y_label == "value":
         y_label = "Value"
+    currency = "" if value_format == "percent" else _currency_for(
+        axis_label, currency)
     order = [str(v) for v in data[x].tolist()] if x in data.columns else []
     cmap = color_map(order)
 
@@ -359,14 +401,16 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
                                         dash="dash")))
         ticks, tick_text = _indian_ticks(
             pd.concat([frame["actual"], frame.get("upper", frame["predicted"])]),
-            value_format)
+            value_format, currency)
         fig.update_layout(title=title or None, xaxis_title=pretty_label(str(x)),
                           yaxis_title=y_label, legend_title_text="",
-                          margin=dict(t=55 if title else 35, b=60, l=95, r=30))
+                          margin=dict(t=55 if title else 35, b=60,
+                                      l=_left_margin(tick_text), r=30))
         fig.update_yaxes(rangemode="tozero", range=_label_range(pd.concat([frame["actual"], frame.get("upper", frame["predicted"])])), tickvals=ticks,
                          ticktext=tick_text, automargin=True,
-                         title=dict(text=y_label, standoff=14))
-        fig.update_xaxes(tickangle=-35, automargin=True)
+                         title=dict(text=y_label, standoff=8))
+        fig.update_xaxes(tickangle=-35, automargin=True,
+                         title=dict(standoff=8))
         return fig
 
     if chart_type in ("Pie", "Donut"):
@@ -376,7 +420,7 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
         total = float(pd.to_numeric(data[y], errors="coerce").sum())
         labels = [str(v) for v in data[x]]
         values = [float(v) for v in data[y]]
-        text = [f"{_wrap_label(lab)}<br>{format_compact(v)} "
+        text = [f"{_wrap_label(lab)}<br>{_money_text(v, currency)} "
                 f"({v / total * 100:.1f}%)"
                 if total else lab for lab, v in zip(labels, values)]
         fig = go.Figure(go.Pie(
@@ -384,7 +428,8 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
             textposition="outside", sort=False,
             hole=0.45 if chart_type == "Donut" else 0.0,
             marker=dict(colors=[cmap[lab] for lab in labels]),
-            hovertemplate="%{label}: %{value:,.0f} (%{percent})<extra></extra>"))
+            hovertemplate=("%{label}: " + currency +
+                           "%{value:,.0f} (%{percent})<extra></extra>")))
         # Legend below the donut, never at the side: outside slice
         # labels (e.g. "South 4.2 Cr (26%)") collided with / hid
         # under a right-hand legend.
@@ -407,16 +452,18 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
         fig = px.bar(ordered, x=y, y=x, orientation="h",
                      title=title or None, color=x,
                      color_discrete_map=cmap)
-        _apply_bar_labels(fig, "h", value_format)
-        fig.update_traces(hovertemplate="%{y}: %{x:,.0f}<extra></extra>")
-        ticks, tick_text = _indian_ticks(data[y], value_format)
+        _apply_bar_labels(fig, "h", value_format, currency)
+        fig.update_traces(hovertemplate="%{y}: " + currency +
+                          "%{x:,.0f}<extra></extra>")
+        ticks, tick_text = _indian_ticks(data[y], value_format, currency)
         left = min(220, max(70, max((len(v) for v in labels), default=10) * 8))
         fig.update_layout(xaxis_title=y_label, yaxis_title=None,
                           showlegend=False,
-                          margin=dict(t=45 if title else 25, b=50,
-                                      l=left, r=100))
+                          margin=dict(t=45 if title else 25, b=62,
+                                      l=left, r=110))
         fig.update_xaxes(rangemode="tozero", range=_label_range(data[y]), tickvals=ticks,
-                         ticktext=tick_text, automargin=True)
+                         ticktext=tick_text, automargin=True,
+                         title=dict(text=y_label, standoff=8))
         fig.update_yaxes(automargin=True,
                          categoryorder="array",
                          categoryarray=labels)
@@ -426,12 +473,12 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
         if multi:
             fig = px.bar(data, x=x, y=list(y), title=title or None,
                          barmode="group", color_discrete_sequence=PALETTE)
-            _apply_bar_labels(fig, "v", value_format)
+            _apply_bar_labels(fig, "v", value_format, currency)
             all_vals = pd.concat([data[c] for c in y])
         else:
             fig = px.bar(data, x=x, y=y, title=title or None, color=x,
                          color_discrete_map=cmap)
-            _apply_bar_labels(fig, "v", value_format)
+            _apply_bar_labels(fig, "v", value_format, currency)
             all_vals = data[y]
     elif chart_type == "Line":
         fig = px.line(data, x=x, y=list(y) if multi else y, markers=True,
@@ -450,14 +497,40 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
     if multi:
         for trace in fig.data:
             trace.name = pretty_label(str(trace.name))
-    ticks, tick_text = _indian_ticks(all_vals, value_format)
+    if chart_type in ("Bar", "Line", "Area"):
+        fig.update_traces(hovertemplate="%{x}: " + currency +
+                          "%{y:,.0f}<extra></extra>")
+    ticks, tick_text = _indian_ticks(all_vals, value_format, currency)
+    # X labels crowd long before Plotly notices: five medium labels
+    # (Laptop/Tablet/Phone/Monitor/Headphones) already touch in a
+    # half-width dashboard column when horizontal. Angle them from
+    # label count + length, and reserve bottom margin for the angle.
+    _labels = [str(v) for v in order]
+    _max_label = max((len(v) for v in _labels), default=0)
+    _total_label = sum(len(v) for v in _labels)
+    _x_angle = -35 if (len(_labels) > 5 or _max_label > 12
+                       or (len(_labels) >= 5 and _max_label >= 8)
+                       or (len(_labels) >= 4 and _total_label >= 44)) else 0
     fig.update_layout(xaxis_title=pretty_label(str(x)), yaxis_title=y_label,
                       showlegend=multi, legend_title_text="",
-                      margin=dict(t=60 if title else 40, b=70, l=95, r=35))
+                      margin=dict(t=60 if title else 40,
+                                  b=105 if _x_angle else 70,
+                                  l=_left_margin(tick_text), r=35))
     fig.update_yaxes(rangemode="tozero", range=_label_range(all_vals), tickvals=ticks,
                      ticktext=tick_text, automargin=True,
-                     title=dict(text=y_label, standoff=14))
-    fig.update_xaxes(tickangle=-35 if len(data) > 5 or max((len(v) for v in order), default=0) > 12 else 0,
-                     automargin=True, categoryorder="array",
-                     categoryarray=order)
+                     title=dict(text=y_label, standoff=8))
+    _tick_text = order
+    # Monthly labels arrive as YYYY-MM; show "Nov 2026", never a
+    # Plotly date tick that can render as "Nov 12026".
+    if order and all(re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])", v) for v in order):
+        _tick_text = [pd.Timestamp(v + "-01").strftime("%b %Y") for v in order]
+    # Wrap multi-word labels to two lines before angling so long
+    # category names stay readable instead of one tight string.
+    if _tick_text == order and _max_label > 14:
+        _tick_text = [_wrap_label(v, width=14) for v in _labels]
+    fig.update_xaxes(tickangle=_x_angle,
+                     automargin=True, title=dict(standoff=8),
+                     categoryorder="array",
+                     categoryarray=order, tickvals=order,
+                     ticktext=_tick_text)
     return fig

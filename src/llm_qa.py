@@ -58,6 +58,7 @@ def llm_settings() -> dict | None:
 
 
 def llm_available() -> bool:
+    """True only when a complete optional LLM configuration exists."""
     return llm_settings() is not None
 
 

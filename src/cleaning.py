@@ -30,7 +30,8 @@ import re
 import numpy as np
 import pandas as pd
 
-from src.analyzer import JUNK_CATEGORY_VALUES, is_id_like, profile
+from src.analyzer import (JUNK_CATEGORY_VALUES, is_duration_column,
+                          is_id_like, parse_duration_minutes, profile)
 from src.data_quality import data_quality
 
 SENTINELS = JUNK_CATEGORY_VALUES | {"not applicable", "missing", "unknown value",
@@ -205,6 +206,8 @@ def infer_column_type(series: pd.Series, col: str = "") -> str:
     if is_id_like(col) or "email" in name or "phone" in name \
             or "mobile" in name:
         return "id"
+    if col and is_duration_column(series.to_frame(col), col):
+        return "duration"
     if detect_date_format(series)["parse_rate"] >= 0.8 and (
             any(h in name for h in ("date", "time", "day", "month",
                                     "created", "updated"))
@@ -393,12 +396,18 @@ def validate_data(df: pd.DataFrame) -> dict:
         if kind == "numeric":
             name = col.lower()
             vals = pd.to_numeric(s, errors="coerce")
-            if any(h in name for h in ("quantity", "qty", "age", "count")):
+            if any(h in name for h in ("quantity", "qty", "age", "count",
+                                       "duration", "handle", "calls",
+                                       "answer speed", "waiting",
+                                       "talk")):
                 invalid = int((vals < 0).sum())
                 if invalid:
                     issue_detail.append(f"{invalid} negative value(s) in a "
-                                        "count/age column")
-            if "percent" in name or "pct" in name:
+                                        "count/duration column")
+            if "percent" in name or "pct" in name or "%" in col or any(
+                    h in name for h in ("csat", "sla", "fcr", "abandon",
+                                        "occupancy", "answer rate",
+                                        "service level")):
                 over = int(((vals < 0) | (vals > 100)).sum())
                 if over:
                     invalid += over
@@ -542,6 +551,23 @@ def clean_data(df: pd.DataFrame, missing: str = "keep",
         prof = profile(out)
         for col in list(out.columns):
             inferred = infer_column_type(out[col], col)
+            if inferred == "duration" and not \
+                    pd.api.types.is_numeric_dtype(out[col]):
+                minutes = parse_duration_minutes(out[col])
+                _name = col.lower()
+                if "second" in _name or _name.endswith((" sec", " secs")):
+                    out[col] = (minutes * 60).round(2)
+                    _unit = "seconds"
+                elif "hour" in _name:
+                    out[col] = (minutes / 60).round(4)
+                    _unit = "hours"
+                else:
+                    out[col] = minutes.round(2)
+                    _unit = "minutes"
+                log("duration_parse", col, int(out[col].notna().sum()),
+                    f"Clock/timedelta duration converted to numeric "
+                    f"{_unit}; not treated as a calendar date")
+                continue
             if col in prof.date_cols or inferred == "date":
                 parsed, info = parse_date_series(
                     out[col], date_format=date_format, dayfirst=dayfirst)

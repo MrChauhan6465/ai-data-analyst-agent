@@ -15,7 +15,8 @@ import re
 import numpy as np
 import pandas as pd
 
-from src.analyzer import (format_number, pick_measure, pretty_label,
+from src.analyzer import (currency_symbol, format_number, pick_measure,
+                          pretty_label,
                           primary_category, profile)
 
 _ENTITY_HINTS = ["customer", "client", "buyer", "member", "account",
@@ -169,7 +170,7 @@ def rfm_analysis(df: pd.DataFrame, entity: str | None = None) -> dict:
         ["At Risk", "Lost / Hibernating"])]
     summary = (
         f"RFM on {format_number(len(table))} {pretty_label(entity)} values "
-        f"(snapshot {snapshot.date()}): biggest value segment is "
+        f"(snapshot {snapshot.date()}, the day after the latest record): biggest value segment is "
         f"{top['segment']} — {format_number(top['customers'])} customers, "
         f"{top['monetary_share_pct']:.1f}% of {pretty_label(money) if money else 'records'}. "
         + (f"At-risk/lost customers hold "
@@ -391,7 +392,7 @@ def anomaly_alerts(df: pd.DataFrame, measure: str | None = None) -> dict:
             _coverage = _in.dt.normalize().nunique() / _period.days_in_month
             # Only daily-ish data can prove partial coverage; sparse
             # monthly/order data is not judged by calendar days.
-            if _coverage < 0.8 and _dates.dt.normalize().nunique() > 60:
+            if _coverage < 0.95 and _dates.dt.normalize().nunique() > 60:
                 partial_months.append(str(_period))
     if partial_months:
         values = values[[str(pd.Period(ts, freq="M")) not in partial_months
@@ -474,7 +475,7 @@ def anomaly_alerts(df: pd.DataFrame, measure: str | None = None) -> dict:
                f"covering {len(raw)} month(s) (>=35% vs trailing "
                f"6-month median; consecutive wave months count as one "
                f"episode, historical episodes are lower priority). "
-               f"Latest full-month deviation {latest_dev:+.1f}%."
+               f"Latest full month ({values.index[-1].strftime('%Y-%m')}) deviation {latest_dev:+.1f}% vs trailing 6-month median."
                f"{_top_text}{_partial_note}"
                if alerts else
                f"No monthly {pretty_label(measure)} alert >=35% vs trailing "
@@ -648,6 +649,34 @@ def prioritized_insights(df: pd.DataFrame, limit: int = 8, _pre: dict | None = N
                 _detail or "Totals include these rows.",
                 "Confirm with a source ID before deleting; do not "
                 "delete blindly.")
+    try:
+        from src.analyzer import call_center_metrics
+        _ops = call_center_metrics(df)
+    except Exception:
+        _ops = {}
+    if _ops.get("ok"):
+        if _ops.get("abandonment_rate_pct") is not None and \
+                _ops["abandonment_rate_pct"] >= 5:
+            add(55 + min(_ops["abandonment_rate_pct"], 35),
+                f"Abandonment {_ops['abandonment_rate_pct']:.1f}% of "
+                "incoming calls",
+                f"{format_number(_ops['abandoned'])} abandoned of "
+                f"{format_number(_ops['incoming'])} incoming; answer "
+                f"rate {_ops['answer_rate_pct']:.1f}%.",
+                "Add peak capacity / callback and track abandonment "
+                "with waiting time weekly.")
+        if _ops.get("service_level_pct") is not None and \
+                _ops["service_level_pct"] < 80:
+            add(65, f"Service level {_ops['service_level_pct']:.1f}%",
+                "Weighted by incoming calls; below an 80% "
+                "operational review threshold.",
+                "Staff the queue to the service-level target and "
+                "review answer speed by interval.")
+        if _ops.get("reconciliation_rows"):
+            add(85, "Call counts do not reconcile",
+                f"Incoming != Answered + Abandoned on "
+                f"{_ops['reconciliation_rows']} row(s).",
+                "Verify source counts before trusting rates.")
     alerts = (_pre or {}).get("alerts") or anomaly_alerts(df)
     if alerts.get("ok") and not alerts["table"].empty:
         # Table is sorted latest-actionable first (recency-weighted);
@@ -661,11 +690,15 @@ def prioritized_insights(df: pd.DataFrame, limit: int = 8, _pre: dict | None = N
         _score = max(_score, {"P1": 75, "P2": 45, "P3": 20}.get(
             str(worst.get("severity")), 0))
         _age = int(worst.get("age_months") or 0)
+        _asym = currency_symbol(df) if any(
+            h in str(worst["measure"]).lower() for h in
+            ("sales", "profit", "revenue", "amount", "price", "close",
+             "salary", "cost", "fees")) else ""
         add(min(_score, 100),
             f"{worst['measure']} {worst['type']} in {worst['month']}"
             + (f" ({_age} months ago)" if _age else " (latest month)"),
-            f"Actual {format_number(worst['actual'])} vs trailing median "
-            f"{format_number(worst['expected_median'])} "
+            f"Actual {_asym}{format_number(worst['actual'])} vs trailing median "
+            f"{_asym}{format_number(worst['expected_median'])} "
             f"({worst['deviation_pct']:+.1f}%).", worst["action"])
     churn = (_pre or {}).get("churn") or churn_risk(df)
     if churn.get("ok") and churn["high_risk"]:
@@ -735,7 +768,7 @@ def prioritized_insights(df: pd.DataFrame, limit: int = 8, _pre: dict | None = N
     table.insert(0, "priority",
                  ["P1" if s >= 70 else "P2" if s >= 40 else "P3"
                   for s in table["score"]])
-    summary = (f"Top priority: {table.iloc[0]['insight']} — "
+    summary = (f"Top priority ({table.iloc[0]['priority']}): {table.iloc[0]['insight']} — "
                f"{table.iloc[0]['evidence']} Action: {table.iloc[0]['action']}")
     return {"ok": True, "table": table, "summary": summary}
 

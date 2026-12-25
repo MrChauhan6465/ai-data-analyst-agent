@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import pandas as pd
 
-from src.analyzer import (category_data, default_aggregation,
+from src.analyzer import (category_data, currency_symbol,
+                          default_aggregation,
                           entity_trend_data, measure_kind,
                           monthly_measure_series, period_coverage,
                           pick_measure, plural_label, pretty_label, profile,
@@ -22,6 +23,7 @@ CHART_TYPES = ("Bar", "Horizontal bar", "Pie", "Donut", "Line", "Area",
 
 
 def builder_options(df: pd.DataFrame) -> dict:
+    """Safe measure/breakdown choices for the custom chart builder."""
     prof = profile(df)
     breakdowns = [c for c in prof.categorical_cols
                   if 1 < df[c].nunique(dropna=True) <= 200]
@@ -175,6 +177,21 @@ def make_chart_spec(df: pd.DataFrame, measure: str | None,
             "top_n": int(top_n), "filters": applied, "kind": kind,
             "x": x, "y": y_values or "value", "data": data,
             "series_entity": series_entity, "subtitle": subtitle,
+            "currency_symbol": (currency_symbol(df)
+                                if aggregation != "count" and any(
+                                    h in str(measure or "").lower()
+                                    for h in ("sales", "profit", "price",
+                                              "salary", "amount", "close",
+                                              "revenue", "cost", "fees"))
+                                else ""),
+            "axis_label": (f"{measure_label} "
+                           f"({currency_symbol(df)})"
+                           if aggregation != "count" and currency_symbol(df)
+                           and any(h in str(measure or "").lower()
+                                   for h in ("sales", "profit", "price",
+                                             "salary", "amount", "close",
+                                             "revenue", "cost", "fees"))
+                           else measure_label),
             "title": title or (
                 f"{_agg_word} {measure_label} by "
                 f"{pretty_label(series_entity)} (monthly)"

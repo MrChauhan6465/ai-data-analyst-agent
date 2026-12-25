@@ -16,10 +16,13 @@ from __future__ import annotations
 
 import pandas as pd
 
-from src.analyzer import JUNK_CATEGORY_VALUES, profile
+from src.analyzer import (JUNK_CATEGORY_VALUES, call_center_metrics,
+                          is_duration_column, is_id_like,
+                          is_percent_measure, percent_scale, profile)
 
 
 def data_quality(df: pd.DataFrame) -> dict:
+    """Score data quality and list the evidence behind every penalty."""
     prof = profile(df)
     rows, cols = len(df), len(df.columns)
     issues: list[dict] = []
@@ -108,6 +111,80 @@ def data_quality(df: pd.DataFrame) -> dict:
                                  "excluded from trend/forecast."})
         score -= min(10.0, bad_dates / max(rows, 1) * 100)
 
+    # Call-center / ops impossibilities: percent KPIs outside 0-100,
+    # negative durations/counts, handled > offered, duplicate row
+    # numbers. These silently corrupt weighted KPIs if unflagged.
+    _rate_words = ("csat", "sla", "fcr", "abandon", "occupancy",
+                   "accuracy", "attendance", "conversion", "percent",
+                   "pct", "answer rate", "service level")
+    for col in prof.numeric_cols:
+        vals = pd.to_numeric(df[col], errors="coerce")
+        name = col.lower()
+        if "%" in col or any(w in name for w in _rate_words):
+            bad = int(((vals < 0) | (vals > 100)).sum())
+            if bad:
+                issues.append({
+                    "check": "invalid_percent", "severity": "high",
+                    "detail": f"Column '{col}' has {bad} value(s) "
+                              "outside 0-100% — check whether some rows "
+                              "store fractions (0.85) and others percent "
+                              "points (85) before trusting its average."})
+                score -= min(10.0, bad / max(rows, 1) * 100)
+        if is_duration_column(df, col) or any(
+                w in name for w in ("duration", "handle", "talk time",
+                                    "wait", "calls", "count", "quantity")):
+            bad = int((vals < 0).sum())
+            if bad:
+                issues.append({
+                    "check": "negative_value", "severity": "high",
+                    "detail": f"Column '{col}' has {bad} negative "
+                              "value(s); durations/counts cannot be "
+                              "negative — fix or exclude those rows "
+                              "before averaging."})
+                score -= min(10.0, bad / max(rows, 1) * 100)
+    _offered = next((c for c in prof.numeric_cols
+                     if "offered" in c.lower()
+                     or "incoming" in c.lower()), None)
+    if _offered:
+        for col in prof.numeric_cols:
+            if col != _offered and any(
+                    w in col.lower() for w in
+                    ("handled", "answered", "abandoned")):
+                bad = int((pd.to_numeric(df[col], errors="coerce")
+                           > pd.to_numeric(df[_offered],
+                                           errors="coerce")).sum())
+                if bad:
+                    issues.append({
+                        "check": "impossible_count", "severity": "high",
+                        "detail": f"'{col}' exceeds '{_offered}' on "
+                                  f"{bad} row(s) — handled/answered/"
+                                  "abandoned cannot exceed offered "
+                                  "calls; rates from these rows are "
+                                  "not trustworthy."})
+                    score -= min(10.0, bad / max(rows, 1) * 100)
+    _ops = call_center_metrics(df)
+    if _ops.get("ok") and _ops.get("reconciliation_rows"):
+        issues.append({
+            "check": "call_reconciliation", "severity": "high",
+            "detail": (f"Incoming calls do not reconcile with "
+                       f"Answered + Abandoned on "
+                       f"{_ops['reconciliation_rows']} row(s) "
+                       f"(total difference "
+                       f"{_ops['reconciliation_diff']:.0f}) — answer/"
+                       "abandonment rates need the source checked.")})
+        score -= min(15.0, 5 + _ops["reconciliation_rows"] / max(rows, 1) * 100)
+    for col in prof.id_cols:
+        if is_id_like(col) and col.lower().strip() in (
+                "index", "sr no", "s no", "serial number", "row number"):
+            dup = int(df[col].duplicated().sum())
+            if dup:
+                issues.append({
+                    "check": "duplicate_row_index", "severity": "medium",
+                    "detail": f"Row-number column '{col}' repeats "
+                              f"{dup} value(s) — rows may be duplicated "
+                              "or merged from two exports."})
+                score -= min(5.0, dup / max(rows, 1) * 50)
+
     if not prof.numeric_cols:
         issues.append({"check": "no_numeric_measure", "severity": "high",
                        "detail": "No numeric column found, so KPIs/forecast cannot be computed."})
@@ -119,7 +196,9 @@ def data_quality(df: pd.DataFrame) -> dict:
         score -= 10
 
     score = round(max(0.0, min(100.0, score)), 1)
-    grade = ("Excellent" if score >= 90 else "Good" if score >= 75 else
+    _blocking = any(i["severity"] in ("medium", "high") for i in issues)
+    grade = ("Excellent" if score >= 90 and not _blocking else
+             "Good" if score >= 75 else
              "Fair — fix issues before big decisions" if score >= 50 else
              "Poor — do not trust decisions on this data yet")
     table = pd.DataFrame(issues) if issues else pd.DataFrame(

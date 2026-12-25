@@ -44,7 +44,8 @@ from src.cleaning import (DATE_FORMATS, MISSING_CHOICES, clean_data,
 from src.customer_analytics import industry_analytics
 from src.chart_builder import DashboardLayout, builder_options, make_chart_spec
 from src.report import build_report_data, export_excel, export_pdf
-from src.analyzer import clean, format_number, load_table, pretty_label, profile
+from src.analyzer import (clean, currency_symbol, format_number,
+                          load_table, pretty_label, profile)
 from src.rca import kpi_drop_rca
 from src.sample_data import (make_sample_customers, make_sample_epidemic,
                              make_sample_sales, make_sample_stocks,
@@ -55,8 +56,9 @@ from src.ui_style import (DEFAULT_TEXT_SIZE, FONT_COLOR_PRESETS, FONTS,
                           contrast_ratio, is_readable, resolve_font_color,
                           DashboardCustomization, image_data_uri)
 
-BUILD_ID = "2026-12-23 best-all-data-fixes"
-st.set_page_config(page_title="AI Data Analyst Agent", layout="wide")
+BUILD_ID = "2026-12-25 final-label-table-currency-fixes"
+st.set_page_config(page_title="AI Data Analyst Agent", layout="wide",
+                   initial_sidebar_state="auto")
 st.session_state.setdefault("page", "upload")
 
 # ---------------- Sidebar: navigation + privacy only ----------------
@@ -145,28 +147,67 @@ else:
                 unsafe_allow_html=True)
 
 
-def format_table(data):
+def format_table(data, currency="", money_columns=None):
     """Display copy: Indian grouping, sensible precision, readable headers.
 
-    Money/counts to whole units, percents/margins to 0.1 point,
-    scores to 3 decimals. Raw data is unchanged; this is display only.
+    Money/counts to whole units, percents/margins/scores to 0.1.
+    Metric/value KPI tables get human labels + formatted values.
+    ``currency`` + ``money_columns`` prefix forecast/anomaly value
+    columns (predicted/lower/upper, actual/expected) whose names do
+    not themselves say "sales"; money-named columns are inferred.
+    Raw data is unchanged; this is display only.
     """
+    _money_cols = {str(c).lower() for c in (money_columns or [])}
+    _money_hints = ("sales", "profit", "revenue", "amount", "price",
+                    "close", "open", "high", "low", "salary", "cost",
+                    "fees")
+    def _money(v):
+        text = format_number(v)
+        if not currency:
+            return text
+        return f"-{currency}{text[1:]}" if text.startswith("-") \
+            else f"{currency}{text}"
     if data is None or data.empty:
         return data
     out = data.copy()
+    if {"metric", "value"} <= set(out.columns):
+        out["metric"] = out["metric"].map(lambda v: pretty_label(str(v)))
+        def _fmt_metric_value(row):
+            v = row["value"]
+            if isinstance(v, bool) or v is None:
+                return "" if v is None else str(v)
+            if isinstance(v, (int, float)):
+                name = str(row["metric"]).lower()
+                if any(h in name for h in ("pct","percent","rate","%")):
+                    return f"{float(v):.1f}%"
+                if currency and any(h in name for h in _money_hints):
+                    return _money(v)
+                return format_number(v)
+            return str(v)
+        out["value"] = out.apply(_fmt_metric_value, axis=1)
     original = list(out.columns)
     out.columns = [pretty_label(c) if c != "value" else "Value"
                    for c in out.columns]
     for orig, col in zip(original, out.columns):
-        if out[col].dtype.kind in "fc":
+        if currency and str(orig).lower() in _money_cols and \
+                out[col].dtype.kind in "fciu":
+            # Forecast/anomaly values may be int dtype; money prefix
+            # must not depend on float dtype.
+            out[col] = out[col].apply(
+                lambda v: _money(v) if v == v else "")
+        elif out[col].dtype.kind in "fc":
             name = str(orig).lower()
             if "score" in name:
                 out[col] = out[col].apply(
-                    lambda v: f"{float(v):.3f}" if v == v else "")
+                    lambda v: f"{float(v):.1f}" if v == v else "")
             elif any(h in name for h in ("percent", "pct", "margin",
                                          "discount", "mape")):
                 out[col] = out[col].apply(
                     lambda v: f"{float(v):.1f}" if v == v else "")
+            elif currency and (name in _money_cols or any(
+                    h in name for h in _money_hints)):
+                out[col] = out[col].apply(
+                    lambda v: _money(v) if v == v else "")
             else:
                 out[col] = out[col].apply(
                     lambda v: format_number(v) if v == v else "")
@@ -187,7 +228,8 @@ def render_scope():
 
 
 def render_switchable(data, x, y, kind, key, title="", purpose=None,
-                      default=None, axis_label=None, value_format="number"):
+                      default=None, axis_label=None, value_format="number",
+                      currency=""):
     """Chart-type selector (best-fit default) + chart/table, same data."""
     options = available_chart_types(kind)
     if value_format == "percent" or purpose == "ranking":
@@ -209,11 +251,13 @@ def render_switchable(data, x, y, kind, key, title="", purpose=None,
     try:
         # No in-chart title: the heading above the chart already says it.
         fig = build_chart(data, x, y, chart_type, title="",
-                          axis_label=axis_label, value_format=value_format)
+                          axis_label=axis_label, value_format=value_format,
+                          currency=currency)
     except ValueError as exc:  # e.g. pie with negative values
         st.warning(str(exc))
         fig = build_chart(data, x, y, "Bar", title="",
-                          axis_label=axis_label, value_format=value_format)
+                          axis_label=axis_label, value_format=value_format,
+                          currency=currency)
     _bg = _effective_customization.resolved_background
     apply_chart_theme(fig, template=theme["plotly"], background=_bg,
                       font_color=font_color,
@@ -222,7 +266,7 @@ def render_switchable(data, x, y, kind, key, title="", purpose=None,
     return chart_type
 
 
-def render_answer(ans, chart_key):
+def render_answer(ans, chart_key, currency=""):
     """Proper Q&A format: answer bullets + table + chart/graph."""
     st.markdown("#### 🤖 Agent answer")
     if getattr(ans, "source", "rule") == "llm":
@@ -255,11 +299,21 @@ def render_answer(ans, chart_key):
                           purpose=_purpose,
                           default=("Bar" if (_is_pct or _purpose == "ranking")
                                    and kind == "category" else None),
-                          value_format="percent" if _is_pct else "number")
+                          value_format="percent" if _is_pct else "number",
+                          currency="" if _is_pct else currency)
 
 
 
-def render_forecast_result(fc, chart_key):
+def _money_symbol(df, measure):
+    """Currency symbol only for money measures in a stated currency."""
+    if any(h in str(measure or "").lower() for h in
+           ("sales", "profit", "revenue", "amount", "price", "close",
+            "open", "high", "low", "salary", "cost", "fees")):
+        return currency_symbol(df)
+    return ""
+
+
+def render_forecast_result(fc, chart_key, symbol=""):
     """Period total/average + monthly table + interval chart."""
     if not fc.get("ok"):
         st.warning(fc.get("reason") or "Forecast is not possible.")
@@ -268,22 +322,27 @@ def render_forecast_result(fc, chart_key):
     label = pretty_label(fc.get("measure"))
     cols = st.columns(3)
     cols[0].metric(f"{label} predicted {word} — {fc.get('period_label')}",
-                   format_number(fc.get("total_predicted")))
+                   f"{symbol}{format_number(fc.get('total_predicted'))}")
     cols[1].metric("Plan range (lower)",
-                   format_number(fc.get("total_lower")))
+                   f"{symbol}{format_number(fc.get('total_lower'))}")
     cols[2].metric("Plan range (upper)",
-                   format_number(fc.get("total_upper")))
+                   f"{symbol}{format_number(fc.get('total_upper'))}")
     st.caption(f"Model: **{fc.get('model', fc.get('method'))}**. "
                "Use the lower–upper interval for planning, not one "
                f"exact number. {fc.get('limits') or ''}")
-    st.dataframe(format_table(fc["forecast"]), width="stretch",
-                 hide_index=True)
+    st.dataframe(format_table(fc["forecast"], currency=symbol,
+                              money_columns=("predicted", "lower",
+                                             "upper")),
+                 width="stretch", hide_index=True)
     if fc.get("aggregation_note"):
         st.caption(fc["aggregation_note"])
     _eb = fc.get("entity_breakdown")
     if _eb is not None and not getattr(_eb, "empty", True):
         st.caption("Per-entity forecast — headline above reconciles to these rows:")
-        st.dataframe(format_table(_eb), width="stretch", hide_index=True)
+        st.dataframe(format_table(_eb, currency=symbol,
+                                  money_columns=("predicted", "lower",
+                                                 "upper", "actual")),
+                     width="stretch", hide_index=True)
     hist = fc["history"].copy()
     hist["month"] = hist["month"].dt.strftime("%Y-%m")
     combined = hist.rename(columns={"value": "actual"})[
@@ -293,11 +352,17 @@ def render_forecast_result(fc, chart_key):
     render_switchable(combined, "month",
                       ["actual", "predicted", "lower", "upper"],
                       "forecast", key=chart_key,
-                      title="Actual vs predicted (interval band)")
+                      title="Actual vs predicted (interval band)",
+                      currency=symbol)
 
 
 # ============================================================ Page 1
 def page_upload():
+    """Page 1: explain, collect one dataset, then hand it to Page 2.
+
+    Keeping upload separate from results stops half-finished controls
+    and dashboard widgets competing for space, especially on a phone.
+    """
     st.title("🤖 AI Data Analyst Agent")
     st.subheader("What this agent does")
     st.write(
@@ -404,6 +469,11 @@ def page_upload():
 
 # ============================================================ Page 2
 def page_dashboard():
+    """Page 2: render the analysed dataset and every follow-up tool.
+
+    This is intentionally the composition layer only: calculations
+    live in src/ so they can be tested without Streamlit.
+    """
     df = st.session_state.get("dashboard_df")
     if df is None:
         st.info("No data submitted yet — go to Page 1 and upload first.")
@@ -543,7 +613,8 @@ def page_dashboard():
             st.session_state["cleaning_comparison"] = _result["comparison"]
             st.session_state["cleaning_summary"] = _result["summary"]
             st.session_state["cleaning_change_log"] = _result["change_log"]
-            for _k in ("qa_answer", "agent_run", "report_html",
+            for _k in ("qa_answer", "qa_question_text", "qa_needs_recompute",
+                       "agent_run", "report_html",
                        "report_pdf", "report_excel", "export_key"):
                 st.session_state.pop(_k, None)
             st.rerun()
@@ -555,7 +626,8 @@ def page_dashboard():
                 st.session_state["cleaning_summary"] = (
                     "Cleaning undone — exact original data restored.")
                 for _k in ("cleaning_audit", "cleaning_comparison",
-                           "cleaning_change_log", "qa_answer",
+                           "cleaning_change_log", "qa_answer", "qa_question_text",
+                           "qa_needs_recompute",
                            "agent_run", "report_html", "report_pdf",
                            "report_excel", "export_key"):
                     st.session_state.pop(_k, None)
@@ -647,14 +719,17 @@ def page_dashboard():
     if st.session_state.get("dash_filter_signature") != _filter_sig:
         # Answers/forecasts computed on other rows must not linger.
         if "dash_filter_signature" in st.session_state:
-            for _k in ("qa_answer", "agent_run", "report_html",
+            for _k in ("agent_run", "report_html",
                        "report_pdf", "report_excel"):
                 st.session_state.pop(_k, None)
+            if st.session_state.get("qa_question_text"):
+                st.session_state["qa_needs_recompute"] = True
         st.session_state["dash_filter_signature"] = _filter_sig
     st.session_state["dash_filter_banner"] = _banner
     st.session_state["dash_filter_scope"] = filter_scope_text(
         _total_rows, len(_filtered_df), _selections, _date_range,
         _full_range)
+    _unfiltered_df = df
     if _banner:
         st.info(_banner)
         if _filtered_df.empty:
@@ -708,11 +783,13 @@ def page_dashboard():
             _logo_file = st.file_uploader(
                 "Logo image (PNG/JPG/WEBP, max 2 MB)",
                 type=["png", "jpg", "jpeg", "webp", "gif"],
-                key="cust_logo_upload")
+                key="cust_logo_upload",
+                help="Streamlit allows 50 MB uploads generally; logo/background images are capped at 2 MB so exports stay light.")
             _bg_file = st.file_uploader(
                 "Background image (PNG/JPG/WEBP, max 2 MB)",
                 type=["png", "jpg", "jpeg", "webp", "gif"],
-                key="cust_bg_upload")
+                key="cust_bg_upload",
+                help="Streamlit allows 50 MB uploads generally; logo/background images are capped at 2 MB so exports stay light.")
             _clear_images = st.checkbox("Remove logo/background image",
                                         key="cust_clear_images")
         # Mirror UI prefs into ui_* keys every render (not only on
@@ -834,7 +911,8 @@ def page_dashboard():
                                   default=spec["default_chart"],
                                   axis_label=spec.get("axis_label"),
                                   value_format=spec.get("value_format",
-                                                        "number"))
+                                                        "number"),
+                                  currency=spec.get("currency_symbol", ""))
 
     # ---- Custom dashboard / chart builder (user picks everything)
     st.subheader("🛠️ Custom chart builder — your dashboard, your charts")
@@ -933,7 +1011,9 @@ def page_dashboard():
                 render_switchable(_spec["data"], _spec["x"], _spec["y"],
                                   _spec["kind"], key=f"custom_chart_{_i}",
                                   title=_spec["title"],
-                                  default=_spec["chart_type"])
+                                  default=_spec["chart_type"],
+                                  axis_label=_spec.get("axis_label"),
+                                  currency=_spec.get("currency_symbol", ""))
             _r1, _r2, _r3, _r4 = st.columns(4)
             if _r1.button("⬆️ Move up", key=f"custom_up_{_i}"):
                 _layout.move(_i, -1); st.rerun()
@@ -952,7 +1032,7 @@ def page_dashboard():
     st.subheader("🏭 Industry analytics")
     render_scope()
     _industry = industry_analytics(df)
-    st.markdown("**🎯 Prioritised auto-insights (P1 first)**")
+    st.markdown("**🎯 Prioritised auto-insights (highest priority first)**")
     st.write(_industry["priority"]["summary"])
     st.dataframe(format_table(_industry["priority"]["table"]),
                  width="stretch", hide_index=True)
@@ -1004,7 +1084,11 @@ def page_dashboard():
         st.markdown("**🚨 Anomaly alerts (monthly spike/drop)**")
         st.write(_alerts["summary"])
         if not _alerts["table"].empty:
-            st.dataframe(format_table(_alerts["table"]), width="stretch", hide_index=True)
+            st.dataframe(format_table(
+                _alerts["table"],
+                currency=_money_symbol(df, _alerts.get("measure")),
+                money_columns=("actual", "expected_median")),
+                width="stretch", hide_index=True)
     _email = _industry["email_crm"]
     if _email.get("ok"):
         st.markdown("**📧 Email / CRM funnel**")
@@ -1083,7 +1167,9 @@ def page_dashboard():
                             else "trend")
                     render_switchable(result.table, chart["x"], chart["y"],
                                       kind, key="chart_agent_result",
-                                      title=chart.get("title", ""))
+                                      title=chart.get("title", ""),
+                                      currency=_money_symbol(
+                                          df, chart.get("y")))
                 break
 
     question = st.text_input(
@@ -1096,13 +1182,22 @@ def page_dashboard():
         st.session_state.pop("qa_answer", None)
         st.warning("Type a question first — previous answer cleared.")
     if _ask_clicked and question.strip():
+        st.session_state["qa_question_text"] = question.strip()
         st.session_state["qa_answer"] = answer_question_smart(question, df)
+        st.session_state["qa_dataset_id"] = _dataset_id
+    if st.session_state.pop("qa_needs_recompute", False) and \
+            st.session_state.get("qa_question_text"):
+        st.session_state["qa_answer"] = answer_question_smart(
+            st.session_state["qa_question_text"], df)
         st.session_state["qa_dataset_id"] = _dataset_id
     if st.session_state.get("qa_dataset_id") != _dataset_id:
         st.session_state.pop("qa_answer", None)
     ans = st.session_state.get("qa_answer")
     if ans is not None:
-        render_answer(ans, chart_key="chart_qa")
+        render_answer(ans, chart_key="chart_qa",
+                      currency=_money_symbol(
+                          df, getattr(getattr(ans, "intent", None),
+                                      "measure", None)))
 
     st.subheader("🔮 Future prediction (single named model)")
     render_scope()
@@ -1122,7 +1217,8 @@ def page_dashboard():
         horizon = st.slider("Forecast months (12 = next year)", 1, 12,
                             key="forecast_months")
     fc = forecast(df, horizon=horizon, measure=fc_measure)
-    render_forecast_result(fc, chart_key="chart_forecast")
+    render_forecast_result(fc, chart_key="chart_forecast",
+                           symbol=_money_symbol(df, fc_measure))
 
     # ---- What-if: hypothetical new data + driver scenario inputs.
     # Scenario only: uploaded data is never changed, exports keep the
@@ -1190,7 +1286,8 @@ def page_dashboard():
                     f"{format_number(fc_whatif.get('total_predicted'))}"
                     + (" (periods differ because hypothetical months "
                        "were added)" if hypothetical else ""))
-            render_forecast_result(fc_whatif, chart_key="chart_whatif")
+            render_forecast_result(fc_whatif, chart_key="chart_whatif",
+                                   symbol=_money_symbol(df, fc_measure))
 
     # ---- Exports: interactive HTML first, PDF/Excel secondary
     st.subheader("⬇️ Export & share")
@@ -1230,8 +1327,13 @@ def page_dashboard():
             if _custom:
                 _custom.refresh(df)  # never export stale chart data
             _custom_export = _custom.to_export() if _custom else []
+            _initial = {c: list(v) for c, v in _selections.items()}
+            if _date_range and _full_range and tuple(_date_range) != tuple(_full_range):
+                _initial["date_from"] = str(_date_range[0])
+                _initial["date_to"] = str(_date_range[1])
             st.session_state["report_html"] = export_interactive_html(
-                df, title=_cust_export["title"],
+                _unfiltered_df, title=_cust_export["title"],
+                initial_filters=_initial,
                 chart_count=chart_count, horizon=horizon,
                 measure=fc_measure, custom_charts=_custom_export,
                 customization=_cust_export)
@@ -1319,7 +1421,11 @@ def page_dashboard():
             win_cols[1].metric("Winner backtest MAPE",
                                f"{ml['best_mape_pct']}%")
             st.dataframe(format_table(ml["comparison"]), width="stretch", hide_index=True)
-            st.dataframe(format_table(ml["forecast"]), width="stretch", hide_index=True)
+            st.dataframe(format_table(
+                ml["forecast"],
+                currency=_money_symbol(df, ml.get("measure")),
+                money_columns=("predicted", "lower", "upper")),
+                width="stretch", hide_index=True)
             st.caption(ml["limits"])
 
         st.subheader("🚨 Anomaly detection (IsolationForest)")

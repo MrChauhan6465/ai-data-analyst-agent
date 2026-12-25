@@ -93,11 +93,11 @@ def test_dark_css_covers_widgets_and_unreadable_font_replaced():
 def test_html_export_readability_hierarchy_and_pills():
     html = export_interactive_html(make_sample_tickets()).decode()
     # KPI hierarchy: big bold values, uppercase labels, exact subline.
-    assert ".kpi b{" in html and "font-size:37px" in html
+    assert ".kpi b{" in html and "clamp(28px,4vw,37px)" in html
     assert "font-weight:850" in html and "text-transform:uppercase" in html
     assert "<small>" in html and "exact " in html
-    # KPI section before compact filters; controls do not dominate.
-    assert html.index("Key numbers") < html.index('class="card filterCard"')
+    # Filters first so users see controls before the KPIs they change.
+    assert html.index('class="card filterCard"') < html.index("Key numbers")
     assert ".filterCard{padding:16px 20px}" in html
     # Tabular numbers + right-aligned numeric cells + severity pills.
     assert "font-variant-numeric:tabular-nums" in html

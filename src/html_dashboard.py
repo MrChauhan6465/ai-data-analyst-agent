@@ -65,6 +65,19 @@ def export_interactive_html(df: pd.DataFrame, title: str = "AI Data Analyst Dash
     filter_cols = [c for c in prof.categorical_cols
                    if c not in prof.id_cols and not is_id_like(c)
                    and 1 < df[c].nunique() <= 50]
+    _range_candidates = ([measure] if measure else []) + [
+        c for c in prof.numeric_cols if c != measure]
+    range_filter_cols = []
+    for _c in _range_candidates:
+        if _c in prof.id_cols or is_id_like(_c):
+            continue
+        _vals = pd.to_numeric(df[_c], errors="coerce").dropna()
+        if len(_vals) and _vals.nunique() > 1:
+            range_filter_cols.append({
+                "col": _c, "min": float(_vals.min()),
+                "max": float(_vals.max())})
+        if len(range_filter_cols) >= 3:
+            break
     charts = dashboard_charts(df, chart_count=chart_count)
     bullets = bullet_insights(df, horizon=horizon, measure=measure)
     fc = single_forecast(df, horizon=horizon, measure=measure)
@@ -136,6 +149,7 @@ def export_interactive_html(df: pd.DataFrame, title: str = "AI Data Analyst Dash
                                      if str(v).strip().lower()
                                      not in JUNK_CATEGORY_VALUES})
                           for c in filter_cols},
+        "rangeFilterCols": range_filter_cols,
         "initialFilters": initial_filters or {},
         "totalRows": len(df),
         "embeddedRows": len(embedded),
@@ -151,6 +165,7 @@ def export_interactive_html(df: pd.DataFrame, title: str = "AI Data Analyst Dash
                     else None,
                     "combine": c.get("combine", "mean"),
                     "denominator": c.get("denominator"),
+                    "columns": c.get("columns"),
                     "valueFormat": c.get("value_format", "number"),
                     "axisLabel": c.get("axis_label", ""),
                     "order": [str(v) for v in c["data"][c["x"]].tolist()]
@@ -162,6 +177,12 @@ def export_interactive_html(df: pd.DataFrame, title: str = "AI Data Analyst Dash
                       "measure": pretty_label(fc.get("measure")),
                       "periodLabel": fc.get("period_label"),
                       "aggregation": fc.get("aggregation"), "periodWord": fc.get("period_word"),
+                      "currencySymbol": (currency_symbol(df) if any(
+                          h in str(fc.get("measure") or "").lower()
+                          for h in ("sales", "profit", "revenue",
+                                    "amount", "price", "close", "open",
+                                    "high", "low", "salary", "cost",
+                                    "fees")) else ""),
                       "totalPredicted": fc.get("total_predicted"),
                       "totalLower": fc.get("total_lower"),
                       "totalUpper": fc.get("total_upper"),
@@ -221,10 +242,10 @@ main{max-width:1280px;margin:0 auto;padding:24px 24px 40px}
  min-height:104px}
 .kpi span{display:block;font-size:11.5px;font-weight:750;letter-spacing:.09em;
  text-transform:uppercase;color:var(--muted)}
-.kpi b{display:block;font-size:37px;line-height:1.12;font-weight:850;
+.kpi b{display:block;font-size:clamp(28px,4vw,37px);overflow-wrap:anywhere;line-height:1.12;font-weight:850;
  letter-spacing:-.02em;color:var(--ink);margin:7px 0 3px;
  font-variant-numeric:tabular-nums}
-.kpi small{display:block;font-size:12.5px;color:var(--muted);
+.kpi small{display:block;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere;
  font-variant-numeric:tabular-nums}
 /* Controls stay compact so data dominates, not the form */
 .filterCard{padding:16px 20px}
@@ -285,9 +306,6 @@ ul{margin:6px 0;padding-left:20px} li{margin:8px 0;font-size:15px;line-height:1.
 <h1>__TITLE__</h1><p id="customSubtitle"></p>
 <p id="subtitle"></p></header>
 <main>
- <section class="card"><h2>📊 Key numbers</h2><div id="kpis"></div>
-  <details class="shareNote"><summary>📖 Definitions</summary>
-  <ul id="definitions"></ul></details></section>
  <section class="card filterCard"><h2>🔎 Filters</h2>
   <div id="filters"></div>
   <p id="filterBanner"></p>
@@ -300,13 +318,16 @@ ul{margin:6px 0;padding-left:20px} li{margin:8px 0;font-size:15px;line-height:1.
   the link. Data rows are embedded in this file — share only with people
   allowed to see them.</p></details>
  </section>
+ <section class="card"><h2>📊 Key numbers</h2><div id="kpis"></div>
+  <details class="shareNote"><summary>📖 Definitions</summary>
+  <ul id="definitions"></ul></details></section>
  <section class="card"><h2>🎯 Executive summary — prioritised insights</h2>
   <p id="prioritySummary" class="callout"></p>
   <div id="priorityTable" class="tableWrap"></div>
   <h3>🧹 Data validation</h3><p id="validationSummary"></p></section>
  <section class="grid" id="charts"></section>
- <p class="reason" id="insightNote">Insights below describe ALL data
-  (unfiltered). Key numbers and charts update with filters.</p>
+ <p class="reason" id="insightNote">Insights, forecast and industry sections below describe ALL data
+  (unfiltered). Key numbers, charts and the data preview update with filters.</p>
  <section class="cols">
   <div class="card"><h2>⚠️ What is wrong</h2><ul id="wrong"></ul></div>
   <div class="card"><h2>🔮 Future insights</h2><ul id="future"></ul></div>
@@ -325,10 +346,10 @@ const DATA = __PAYLOAD__;
 const CFG = DATA.config, ROWS = DATA.rows;
 const COLORS = ["#2563eb","#e67e22","#2e7d32","#8e44ad","#c0392b","#16a085",
                 "#d4ac0d","#7d3c98","#2e86c1","#ba4a00"];
-let state = {filters:{}, dateFrom:"", dateTo:"", chartTypes:{}};
+let state = {filters:{}, ranges:{}, dateFrom:"", dateTo:"", chartTypes:{}};
 CFG.charts.forEach((c,i)=>state.chartTypes[i]=c.defaultChart);
 
-function fmt(n){return Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:0});}
+function fmt(n){const v=Number(n||0);const dec=(Math.abs(v)<100&&!Number.isInteger(v))?2:0;return v.toLocaleString("en-IN",{minimumFractionDigits:dec,maximumFractionDigits:dec});}
 function fmtCompact(n){const a=Math.abs(Number(n||0)),s=Number(n)<0?"-":"";
  if(a>=1e7)return s+(a/1e7).toFixed(2)+" Cr";
  if(a>=1e5)return s+(a/1e5).toFixed(2)+" L"; return fmt(n);}
@@ -347,22 +368,38 @@ function loadInitialState(){
   }
   CFG.filterCols.forEach(c=>{
     const v = initial[c];
-    state.filters[c] = Array.isArray(v) ? (v[0]||"") : (v||"");
+    state.filters[c] = Array.isArray(v) ? v.map(String)
+      : (v ? [String(v)] : []);
+  });
+  (CFG.rangeFilterCols||[]).forEach(({col})=>{
+    const v=(initial.ranges||{})[col]||{};
+    state.ranges[col]={min:v.min==null?"":String(v.min),
+                       max:v.max==null?"":String(v.max)};
   });
   state.dateFrom = initial.date_from || initial.dateFrom || "";
   state.dateTo = initial.date_to || initial.dateTo || "";
 }
 function activeFilterSummary(){
   const parts=[];
-  CFG.filterCols.forEach(c=>{ if(state.filters[c])
-    parts.push(c+" = "+state.filters[c]); });
+  CFG.filterCols.forEach(c=>{ if(state.filters[c]&&state.filters[c].length)
+    parts.push(c+" = "+state.filters[c].join(", ")); });
+  (CFG.rangeFilterCols||[]).forEach(({col})=>{const r=state.ranges[col]||{};
+    if(r.min!==""&&r.min!=null)parts.push(col+" >= "+r.min);
+    if(r.max!==""&&r.max!=null)parts.push(col+" <= "+r.max);});
   if(state.dateFrom) parts.push((CFG.dateCol||"date")+" from "+state.dateFrom);
   if(state.dateTo) parts.push((CFG.dateCol||"date")+" to "+state.dateTo);
   return parts;
 }
 function saveStateToHash(){
   const obj={};
-  CFG.filterCols.forEach(c=>{ if(state.filters[c]) obj[c]=state.filters[c]; });
+  CFG.filterCols.forEach(c=>{ if(state.filters[c]&&state.filters[c].length)
+    obj[c]=state.filters[c].length===1?state.filters[c][0]:state.filters[c]; });
+  const ranges={};
+  (CFG.rangeFilterCols||[]).forEach(({col})=>{const r=state.ranges[col]||{};
+    if((r.min!==""&&r.min!=null)||(r.max!==""&&r.max!=null))
+      ranges[col]={min:r.min===""?null:Number(r.min),
+                   max:r.max===""?null:Number(r.max)};});
+  if(Object.keys(ranges).length)obj.ranges=ranges;
   if(state.dateFrom) obj.date_from=state.dateFrom;
   if(state.dateTo) obj.date_to=state.dateTo;
   try{history.replaceState(null,"","#filters="+
@@ -375,9 +412,15 @@ function saveStateToHash(){
 function filteredRows(){
   return ROWS.filter(r=>{
     for(const c of CFG.filterCols){
-      if(state.filters[c] && String(r[c])!==state.filters[c]) return false;
+      if(state.filters[c]&&state.filters[c].length&&
+         !state.filters[c].includes(String(r[c]))) return false;
     }
-    if(CFG.dateCol){
+    for(const {col} of (CFG.rangeFilterCols||[])){
+      const range=state.ranges[col]||{}, v=Number(r[col]);
+      if(range.min!==""&&range.min!=null&&!(v>=Number(range.min)))return false;
+      if(range.max!==""&&range.max!=null&&!(v<=Number(range.max)))return false;
+    }
+  if(CFG.dateCol){
       const d=String(r[CFG.dateCol]||"").slice(0,10);
       if(state.dateFrom && d<state.dateFrom) return false;
       if(state.dateTo && d>state.dateTo) return false;
@@ -386,6 +429,21 @@ function filteredRows(){
   });
 }
 function aggregate(rows, chart){
+  if(chart.aggregation==="totals"&&chart.columns){
+    return chart.columns.map((col,i)=>({label:(chart.order&&chart.order[i])||col,
+      value:rows.reduce((sum,r)=>sum+(Number(r[col])||0),0)}));
+  }
+  if(chart.aggregation==="distribution"&&chart.measure){
+    let vals=rows.map(r=>Number(r[chart.measure])).filter(v=>isFinite(v));
+    if(chart.valueFormat==="percent"&&vals.length&&Math.max(...vals.map(Math.abs))<=1)
+      vals=vals.map(v=>v*100);
+    if(!vals.length) return [];
+    const lo=Math.min(...vals), hi=Math.max(...vals), width=(hi-lo)/8||1;
+    const counts=Array(8).fill(0);
+    vals.forEach(v=>{let i=Math.floor((v-lo)/width); if(i>7)i=7; if(i<0)i=0; counts[i]++;});
+    const f=v=>Math.abs(v)<100?v.toFixed(1):fmt(v);
+    return counts.map((value,i)=>({label:f(lo+i*width)+"–"+f(lo+(i+1)*width),value}));
+  }
   if(chart.seriesEntity){
     // One series per entity (close per symbol): never collapse to a
     // silent mean across entities.
@@ -487,13 +545,85 @@ function aggregate(rows, chart){
 }
 function fmtValue(v, chart){
   if(chart&&chart.valueFormat==="percent")
-    return Number(v||0).toLocaleString("en-IN",
-      {minimumFractionDigits:1,maximumFractionDigits:1})+"%";
-  return fmt(v);
+    return Number(v||0).toLocaleString("en-IN",{minimumFractionDigits:1,maximumFractionDigits:1})+"%";
+  const money=chart&&CFG.currencySymbol&&/sales|profit|revenue|amount|price|salary|cost|fees|close|open|high|low/i.test(chart.measure||"")?CFG.currencySymbol:"";
+  return money+fmtCompact(v);
+}
+function fmtAxis(v,chart){return fmtValue(v,chart);}
+
+function fitLabel(ctx,label,maxWidth){
+  // Ellipsis-truncate by measured pixels, never by a guessed char count.
+  let t=String(label);
+  if(ctx.measureText(t).width<=maxWidth) return t;
+  while(t.length>1&&ctx.measureText(t+"…").width>maxWidth) t=t.slice(0,-1);
+  return t+"…";
+}
+function wrapLabel(ctx,label,maxWidth){
+  const words=String(label).split(/\\s+/).filter(Boolean);
+  if(words.length<2) return null;
+  const lines=[]; let line="";
+  for(const word of words){
+    const trial=line?line+" "+word:word;
+    if(ctx.measureText(trial).width<=maxWidth) line=trial;
+    else { if(line) lines.push(line); line=word; }
+    if(lines.length>1) return null;
+  }
+  if(line) lines.push(line);
+  return lines.length<=2&&lines.every(l=>ctx.measureText(l).width<=maxWidth)
+    ? lines : null;
+}
+function xLabelLayout(ctx,labels,step){
+  // Decide from measured widths: horizontal if it fits, two wrapped
+  // lines for multi-word labels, ellipsis when the slot is usable, and
+  // rotation only for genuinely narrow slots. padB is derived from the
+  // rotated label's vertical extent (width*sin(angle)) plus clearance,
+  // so a rotated label can never run past the canvas bottom.
+  ctx.font="12.5px Arial";
+  const slot=Math.max(step-6,20);
+  const widths=labels.map(l=>ctx.measureText(String(l)).width);
+  if(Math.max(...widths,0)<=slot)
+    return {mode:"horizontal",padB:36,angle:0};
+  const wrapped=labels.map(l=>wrapLabel(ctx,l,slot));
+  if(wrapped.every(Boolean))
+    return {mode:"wrapped",padB:52,angle:0,wrapped};
+  if(step>=48)
+    return {mode:"truncated",padB:36,angle:0};
+  const angle=-0.6;
+  const shown=labels.map(l=>fitLabel(ctx,l,150));
+  const extent=Math.max(...shown.map(l=>ctx.measureText(l).width),0)
+    *Math.sin(Math.abs(angle));
+  return {mode:"rotated",padB:Math.ceil(extent)+30,angle};
+}
+function drawXLabels(ctx,labels,centers,axisY,layout,canvasW){
+  ctx.fillStyle=layout.ink; ctx.font="12.5px Arial";
+  labels.forEach((label,i)=>{
+    const x=centers[i];
+    if(layout.mode==="wrapped"){
+      ctx.textAlign="center";
+      layout.wrapped[i].forEach((line,j)=>
+        ctx.fillText(line,x,axisY+17+j*15));
+    } else if(layout.mode==="rotated"){
+      const shown=fitLabel(ctx,label,150);
+      const reach=ctx.measureText(shown).width*Math.cos(Math.abs(layout.angle));
+      // Keep the whole rotated label inside the canvas horizontally.
+      const anchor=Math.min(Math.max(x,reach+4),canvasW-4);
+      ctx.save(); ctx.translate(anchor,axisY+10);
+      ctx.rotate(layout.angle); ctx.textAlign="right";
+      ctx.fillText(shown,0,0); ctx.restore();
+    } else {
+      ctx.textAlign="center";
+      const slot=centers.length>1?Math.abs(centers[1]-centers[0])-6:160;
+      ctx.fillText(layout.mode==="truncated"
+        ? fitLabel(ctx,label,Math.max(slot,20)) : String(label),
+        x,axisY+19);
+    }
+  });
+  ctx.textAlign="left";
 }
 function drawChart(canvas, entries, type, chart){
   const dpr=window.devicePixelRatio||1;
-  const w=canvas.clientWidth, h=320;
+  const w=Math.max(canvas.clientWidth,280);
+  let h=320;
   const css=getComputedStyle(document.documentElement);
   const INK=css.getPropertyValue("--ink").trim()||"#14202e";
   const MUTED=css.getPropertyValue("--muted").trim()||"#52657a";
@@ -514,7 +644,13 @@ function drawChart(canvas, entries, type, chart){
   }
   if(type==="Pie"||type==="Donut"){
     const total=entries.reduce((s,e)=>s+Math.max(e.value,0),0)||1;
-    let angle=-Math.PI/2; const cx=Math.min(w/2-110,190), cy=h/2, radius=100;
+    const narrow=w<560;
+    const radius=narrow?Math.min(100,w/2-24):100;
+    if(narrow){h=240+entries.length*20+16;
+      canvas.style.height=h+"px";canvas.width=w*dpr;canvas.height=h*dpr;
+      ctx.setTransform(dpr,0,0,dpr,0,0);}
+    let angle=-Math.PI/2;
+    const cx=narrow?w/2:Math.min(w/2-110,190), cy=narrow?118:h/2;
     entries.forEach((e,i)=>{
       const slice=Math.max(e.value,0)/total*Math.PI*2;
       ctx.beginPath(); ctx.moveTo(cx,cy);
@@ -523,22 +659,42 @@ function drawChart(canvas, entries, type, chart){
       ctx.fillStyle=INK;
       const lab=e.label.length>20?e.label.slice(0,19)+"…":e.label;
       ctx.font="600 13px Arial";
-      ctx.fillText(lab+" "+fmt(e.value)+" ("+
+      const legendX=narrow?Math.max(18,w/2-150):cx+radius+18;
+      const legendY=narrow?cy+radius+30+i*20:42+i*20;
+      ctx.fillText(fitLabel(ctx,lab+" "+fmtValue(e.value,chart)+" ("+
         (Math.max(e.value,0)/total*100).toFixed(1)+"%)",
-                   cx+radius+18, 42+i*20);
+        w-legendX-8),legendX,legendY);
       ctx.fillStyle=colorFor(e.label);
-      ctx.fillRect(cx+radius+4,32+i*20,10,10);
+      ctx.fillRect(legendX-14,legendY-10,10,10);
     });
     if(type==="Donut"){ctx.beginPath();ctx.arc(cx,cy,52,0,Math.PI*2);
       ctx.fillStyle=CARD;ctx.fill();
       ctx.fillStyle=INK;ctx.textAlign="center";
-      ctx.font="800 19px Arial";ctx.fillText(fmtCompact(total),cx,cy+2);
+      ctx.font="800 19px Arial";ctx.fillText(fmtValue(total,chart),cx,cy+2);
       ctx.font="11px Arial";ctx.fillStyle=MUTED;
       ctx.fillText("TOTAL",cx,cy+20);ctx.textAlign="left";}
     return;
   }
-  const padL=type==="Horizontal bar"?150:78,padR=28,padT=34,padB=62,
-        plotW=w-padL-padR, plotH=h-padT-padB;
+  // Left gutter measured from the widest axis label (₹1.97 Cr etc.)
+  // so currency ticks never clip at the canvas edge.
+  ctx.font="12px Arial";
+  const axisW=Math.max(...[max,(max+min)/2,min].map(v=>
+    ctx.measureText(fmtAxis(v,chart)).width),0);
+  const padL=type==="Horizontal bar"
+      ? Math.min(150,Math.max(84,w*0.34))
+      : Math.min(130,Math.max(78,Math.ceil(axisW)+18)),padR=34,padT=34;
+  const plotW=w-padL-padR;
+  const xLayout=type==="Horizontal bar"?{mode:"horizontal",padB:36,angle:0}
+    : xLabelLayout(ctx,entries.map(e=>e.label),
+                   plotW/Math.max(entries.length,1));
+  xLayout.ink=MUTED;
+  const padB=xLayout.padB;
+  // Grow the canvas by exactly the label space needed; plot height
+  // stays constant instead of labels being squeezed/clipped.
+  h=258+padB; canvas.style.height=h+"px";
+  canvas.width=w*dpr; canvas.height=h*dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const plotH=h-padT-padB, axisY=padT+plotH;
   const y=v=>padT+plotH-(v-min)/(max-min||1)*plotH;
   // Light gridlines at 0/50/100% so values are easy to read.
   ctx.strokeStyle=GRID; ctx.lineWidth=1;
@@ -548,9 +704,9 @@ function drawChart(canvas, entries, type, chart){
   ctx.moveTo(padL,padT); ctx.lineTo(padL,padT+plotH);
   ctx.lineTo(padL+plotW,padT+plotH); ctx.stroke();
   ctx.fillStyle=MUTED; ctx.font="12px Arial"; ctx.textAlign="right";
-  ctx.fillText(fmtCompact(max),padL-8,padT+4);
-  ctx.fillText(fmtCompact((max+min)/2),padL-8,padT+plotH/2+4);
-  ctx.fillText(fmtCompact(min),padL-8,padT+plotH);
+  ctx.fillText(fmtAxis(max,chart),padL-8,padT+4);
+  ctx.fillText(fmtAxis((max+min)/2,chart),padL-8,padT+plotH/2+4);
+  ctx.fillText(fmtAxis(min,chart),padL-8,padT+plotH);
   ctx.textAlign="left";
   if(entries.series){
     const stepS=plotW/Math.max(entries.length,1);
@@ -573,10 +729,9 @@ function drawChart(canvas, entries, type, chart){
           ctx.fillRect(x,Math.min(y(v),y(0)),Math.max(bw-1,1),
                        Math.abs(y(0)-y(v)));
         });
-        ctx.fillStyle=MUTED; ctx.font="12px Arial"; ctx.textAlign="center";
-        ctx.fillText(e.label,padL+stepS*(i+0.5),h-42);
-        ctx.textAlign="left";
       });
+      drawXLabels(ctx,entries.map(e=>e.label),
+        entries.map((e,i)=>padL+stepS*(i+0.5)),axisY,xLayout,w);
       return;
     }
     entries.series.forEach((ent,si)=>{
@@ -595,23 +750,23 @@ function drawChart(canvas, entries, type, chart){
         ctx.fillStyle=COLORS[si%COLORS.length]; ctx.fill();
       });
     });
-    entries.forEach((e,i)=>{
-      ctx.fillStyle=MUTED; ctx.font="12px Arial";
-      ctx.save(); ctx.translate(padL+stepS*(i+0.5),h-8);
-      ctx.rotate(-0.5); ctx.textAlign="right";
-      ctx.fillText(e.label,0,0); ctx.restore();
-    });
+    drawXLabels(ctx,entries.map(e=>e.label),
+      entries.map((e,i)=>padL+stepS*(i+0.5)),axisY,xLayout,w);
     return;
   }
   if(type==="Horizontal bar"){
     const bh=plotH/entries.length;
+    ctx.font="700 13px Arial";
+    const valueW=Math.max(...entries.map(e=>
+      ctx.measureText(fmtValue(e.value,chart)).width),0);
     entries.forEach((e,i)=>{
-      const bw=(e.value-min)/(max-min||1)*(plotW-90);
+      const bw=(e.value-min)/(max-min||1)*
+        Math.max(plotW-valueW-14,30);
       ctx.fillStyle=colorFor(e.label);
       ctx.fillRect(padL,padT+i*bh+3,Math.max(bw,1),bh-7);
       ctx.fillStyle=INK; ctx.textAlign="right";
-      const lab=e.label.length>24?e.label.slice(0,23)+"…":e.label;
       ctx.font="13px Arial";
+      const lab=fitLabel(ctx,e.label,padL-14);
       ctx.fillText(lab,padL-8,padT+i*bh+bh/2+4); ctx.textAlign="left";
       ctx.font="700 13px Arial";
       ctx.fillText(fmtValue(e.value,chart),padL+Math.max(bw,1)+6,padT+i*bh+bh/2+4);
@@ -635,10 +790,9 @@ function drawChart(canvas, entries, type, chart){
       const x=padL+step*(i+0.5);
       ctx.beginPath();ctx.arc(x,y(e.value),3.5,0,Math.PI*2);
       ctx.fillStyle=COLORS[0];ctx.fill();
-      ctx.fillStyle=INK; ctx.save(); ctx.translate(x,h-8);
-      ctx.rotate(-0.5); ctx.textAlign="right";
-      ctx.fillText(e.label.length>22?e.label.slice(0,21)+"…":e.label,0,0); ctx.restore();
     });
+    drawXLabels(ctx,entries.map(e=>e.label),
+      entries.map((e,i)=>padL+step*(i+0.5)),axisY,xLayout,w);
     return;
   }
   // Bar (default)
@@ -647,26 +801,41 @@ function drawChart(canvas, entries, type, chart){
     ctx.fillStyle=colorFor(e.label);
     ctx.fillRect(x,Math.min(y(e.value),y(0)),bw,Math.abs(y(0)-y(e.value)));
     ctx.fillStyle=INK; ctx.textAlign="center"; ctx.font="700 13px Arial";
-    ctx.fillText(chart&&chart.valueFormat==="percent"?
-      fmtValue(e.value,chart):fmtCompact(e.value),
-      x+bw/2,Math.max(y(e.value)-6,13)); ctx.font="12.5px Arial";
+    const _vt=fmtValue(e.value,chart), _vw=ctx.measureText(_vt).width/2;
+    ctx.fillText(_vt,
+      Math.min(Math.max(x+bw/2,_vw+2),w-_vw-2),
+      Math.max(y(e.value)-6,13)); ctx.font="12.5px Arial";
     ctx.textAlign="left";
-    ctx.save(); ctx.translate(x+bw/2,h-8); ctx.rotate(-0.5);
-    ctx.textAlign="right"; ctx.fillText(e.label.length>22?e.label.slice(0,21)+"…":e.label,0,0);
-    ctx.restore();
   });
+  drawXLabels(ctx,entries.map(e=>e.label),
+    entries.map((e,i)=>padL+step*(i+0.5)),axisY,xLayout,w);
 }
 function renderFilters(){
   const wrap=document.getElementById("filters"); wrap.innerHTML="";
   CFG.filterCols.forEach(c=>{
     const label=document.createElement("label"); label.textContent=c;
     const sel=document.createElement("select"); sel.dataset.col=c;
+    const selected=state.filters[c]||[];
     sel.innerHTML='<option value="">All '+esc(c)+'</option>'+
+      (selected.length>1?'<option value="__selected__">'+selected.length+
+        ' selected in app</option>':"")+
       CFG.filterOptions[c].map(v=>'<option value="'+esc(v)+'">'+esc(v)+
       '</option>').join("");
-    sel.value=state.filters[c]||"";
-    sel.onchange=()=>{state.filters[c]=sel.value; update();};
+    sel.value=selected.length>1?"__selected__":(selected[0]||"");
+    sel.onchange=()=>{if(sel.value==="__selected__")return;
+      state.filters[c]=sel.value?[sel.value]:[]; update();};
     label.appendChild(sel); wrap.appendChild(label);
+  });
+  (CFG.rangeFilterCols||[]).forEach(({col,min,max})=>{
+    [["min","Min "+col],["max","Max "+col]].forEach(([key,text])=>{
+      const label=document.createElement("label"); label.textContent=text;
+      const input=document.createElement("input"); input.type="number";
+      input.step="any"; input.placeholder=key==="min"?min:max;
+      input.dataset.rangeCol=col; input.dataset.rangeKey=key;
+      input.value=(state.ranges[col]||{})[key]||"";
+      input.onchange=()=>{state.ranges[col][key]=input.value; update();};
+      label.appendChild(input); wrap.appendChild(label);
+    });
   });
   if(CFG.dateCol){
     [["dateFrom","From date"],["dateTo","To date"]].forEach(([key,text])=>{
@@ -686,7 +855,7 @@ function renderKpis(rows){
   const find=h=>CFG.numericCols.find(c=>c.toLowerCase().includes(h));
   const clean=c=>String(c).replace(/\\s*\\(derived\\)/i,"*");
   const sym=CFG.currencySymbol||"";
-  const money=c=>/sales|profit|revenue|amount|price|salary|cost|fees/i
+  const money=c=>/sales|profit|revenue|amount|price|salary|cost|fees|close|open|high|low/i
     .test(String(c||""))?sym:"";
   let total=0;
   if(CFG.measure){
@@ -712,9 +881,9 @@ function renderKpis(rows){
       total=latest;
     } else {
       const avg=rows.length?total/rows.length:0;
-      cards.push(["Average "+clean(CFG.measure),fmt(avg),
-        "range "+fmt(Math.min(...rows.map(r=>Number(r[CFG.measure]||0))))
-        +"–"+fmt(Math.max(...rows.map(r=>Number(r[CFG.measure]||0))))]);
+      cards.push(["Average "+clean(CFG.measure),money(CFG.measure)+fmt(avg),
+        "range "+money(CFG.measure)+fmt(Math.min(...rows.map(r=>Number(r[CFG.measure]||0))))
+        +"–"+money(CFG.measure)+fmt(Math.max(...rows.map(r=>Number(r[CFG.measure]||0))))]);
     }
   }
   const profit=find("profit");
@@ -842,9 +1011,9 @@ function renderTable(rows){
     "Showing "+Math.min(rows.length,100)+" of "+fmt(rows.length)+
     " filtered rows ("+fmt(CFG.embeddedRows)+" embedded of "+
     fmt(CFG.totalRows)+" total).";
-  const head="<tr>"+CFG.columns.map(c=>"<th>"+esc(c)+"</th>").join("")+"</tr>";
+  const head="<tr>"+CFG.columns.map(c=>'<th class="'+(CFG.numericCols.includes(c)?"num":"")+'">'+esc(prettyHead(c))+"</th>").join("")+"</tr>";
   const body=rows.slice(0,100).map(r=>"<tr>"+CFG.columns.map(
-    c=>"<td>"+esc(r[c])+"</td>").join("")+"</tr>").join("");
+    c=>'<td class="'+(typeof r[c]==="number"?"num":"")+'">'+fmtCell(r[c],c,r)+"</td>").join("")+"</tr>").join("");
   document.getElementById("tableWrap").innerHTML=
     "<table>"+head+body+"</table>";
 }
@@ -867,7 +1036,9 @@ document.getElementById("subtitle").textContent=
     (CFG.bullets[key]||[]).map(b=>"<li>"+esc(b)+"</li>").join("");
 });
 document.getElementById("resetFilters").onclick=()=>{
-  CFG.filterCols.forEach(c=>state.filters[c]="");
+  CFG.filterCols.forEach(c=>state.filters[c]=[]);
+  (CFG.rangeFilterCols||[]).forEach(({col})=>
+    state.ranges[col]={min:"",max:""});
   state.dateFrom=""; state.dateTo=""; renderFilters(); update();};
 document.getElementById("copyLink").onclick=async()=>{
   saveStateToHash();
@@ -895,20 +1066,22 @@ document.getElementById("definitions").innerHTML=
    " · "+(f.limits||"");
   document.getElementById("forecastTable").innerHTML=
    "<table><thead><tr><th>Month</th><th class='num'>Predicted</th><th class='num'>Lower</th><th class='num'>Upper</th></tr></thead><tbody>"+
-   f.rows.map(r=>"<tr><td>"+esc(r.month)+"</td><td class='num'>"+fmt(r.predicted)+
-   "</td><td class='num'>"+fmt(r.lower)+"</td><td class='num'>"+fmt(r.upper)+"</td></tr>").join("")+
+   f.rows.map(r=>"<tr><td>"+esc(r.month)+"</td><td class='num'>"+(f.currencySymbol||"")+fmt(r.predicted)+
+   "</td><td class='num'>"+(f.currencySymbol||"")+fmt(r.lower)+"</td><td class='num'>"+(f.currencySymbol||"")+fmt(r.upper)+"</td></tr>").join("")+
    "</tbody></table>";
  } else document.getElementById("forecastMeta").textContent=f.reason||"";
 })();
 function prettyHead(c){return String(c).replace(/_/g," ")
  .replace(/\\b\\w/g,ch=>ch.toUpperCase());}
-function fmtCell(v,col){
+function fmtCell(v,col,row){
  if(typeof v!=="number") return esc(v==null?"":v);
  if(/pct|percent|margin|rate|share/i.test(col))
   return v.toLocaleString("en-IN",{minimumFractionDigits:1,
    maximumFractionDigits:1})+"%";
- if(Math.abs(v)>=1000||Number.isInteger(v)) return fmt(v);
- return v.toLocaleString("en-IN",{maximumFractionDigits:2});}
+ const measureMoney=row&&/sales|profit|revenue|amount|price|salary|cost|fees|close|open|high|low/i.test(String(row.measure||""));
+ const money=CFG.currencySymbol&&(/sales|profit|revenue|amount|price|salary|cost|fees|close|open|high|low/i.test(col)||(measureMoney&&/^(actual|expected_median|predicted|lower|upper)$/i.test(col)))?CFG.currencySymbol:"";
+ if(Math.abs(v)>=1000||Number.isInteger(v)) return money+fmt(v);
+ return money+v.toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});}
 function genericTable(rows){
  if(!rows||!rows.length)return "";
  const cols=Object.keys(rows[0]);
@@ -923,7 +1096,7 @@ function genericTable(rows){
     return '<td><span class="pill pill-'+
      esc(String(v).toLowerCase())+'">'+esc(v)+"</span></td>";
    const numeric=typeof v==="number";
-   return '<td class="'+(numeric?"num":"")+'">'+fmtCell(v,c)+"</td>";
+   return '<td class="'+(numeric?"num":"")+'">'+fmtCell(v,c,r)+"</td>";
   }).join("")+"</tr>").join("")+"</tbody></table>";
 }
 (function(){const ind=CFG.industry||{};

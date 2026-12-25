@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import pandas as pd
 
-from src.analyzer import (JUNK_CATEGORY_VALUES, category_data, format_number,
+from src.analyzer import (JUNK_CATEGORY_VALUES, category_data,
+                          currency_symbol, format_number,
                           is_binary_measure, measure_kind, period_coverage,
                           pick_measure, pretty_label, primary_category,
                           profile, trend_data, weighted_discount)
@@ -29,6 +30,10 @@ def recommendations(df: pd.DataFrame, horizon: int = 3) -> list[dict]:
                  "evidence": "No numeric column like sales/revenue/amount was found.",
                  "steps": ["Upload data with a numeric measure column so KPIs, forecast and recommendations can be computed."]}]
 
+    _sym = currency_symbol(df) if any(
+        h in str(measure or "").lower() for h in
+        ("sales", "profit", "revenue", "amount", "price", "salary",
+         "cost", "fees")) else ""
     _binary = is_binary_measure(df, measure)
     _kind = measure_kind(df, measure)
     _business = any(h in measure.lower() for h in
@@ -66,8 +71,8 @@ def recommendations(df: pd.DataFrame, horizon: int = 3) -> list[dict]:
                          f"{abs(change):.1f}% — check the driver segment",
                 "evidence": f"Last 3 months "
                             f"{'total' if _kind == 'flow' else 'average'} "
-                            f"{format_number(recent)} vs previous 3 months "
-                            f"{format_number(prev)} ({change:+.1f}%)." + _partial_suffix,
+                            f"{_sym}{format_number(recent)} vs previous 3 months "
+                            f"{_sym}{format_number(prev)} ({change:+.1f}%)." + _partial_suffix,
                 "steps": [
                     "Break the change down by the main category chart — "
                     "one segment or everywhere?",
@@ -78,7 +83,7 @@ def recommendations(df: pd.DataFrame, horizon: int = 3) -> list[dict]:
         elif change <= -10:
             recs.append({
                 "title": f"{label} is dropping — act now",
-                "evidence": f"Last 3 months {'total' if _kind == 'flow' else 'average'} {format_number(recent)} vs previous 3 months {format_number(prev)} ({change:.1f}%)." + _partial_suffix,
+                "evidence": f"Last 3 months {'total' if _kind == 'flow' else 'average'} {_sym}{format_number(recent)} vs previous 3 months {_sym}{format_number(prev)} ({change:.1f}%)." + _partial_suffix,
                 "steps": [
                     "Find WHICH segment dropped: check the category chart below — is it one region/product/person or everywhere?",
                     "Call/visit the top 5 customers or accounts from the dropping segment this week and ask the reason (price, stock, competitor, service).",
@@ -89,10 +94,10 @@ def recommendations(df: pd.DataFrame, horizon: int = 3) -> list[dict]:
         elif change >= 10:
             recs.append({
                 "title": f"{label} is growing — protect and scale it",
-                "evidence": f"Last 3 months {'total' if _kind == 'flow' else 'average'} {format_number(recent)} vs previous 3 months {format_number(prev)} (+{change:.1f}%)." + _partial_suffix,
+                "evidence": f"Last 3 months {'total' if _kind == 'flow' else 'average'} {_sym}{format_number(recent)} vs previous 3 months {_sym}{format_number(prev)} (+{change:.1f}%)." + _partial_suffix,
                 "steps": [
                     (f"Growth driver: '{growth_driver[0]}' added "
-                     f"{format_number(growth_driver[1])} vs the previous "
+                     f"{_sym}{format_number(growth_driver[1])} vs the previous "
                      f"3 months — give it stock/people/budget first."
                      if growth_driver else
                      "Identify which segment drove the growth and give it more stock, people or budget first."),
@@ -103,7 +108,7 @@ def recommendations(df: pd.DataFrame, horizon: int = 3) -> list[dict]:
             recs.append({
                 "title": f"{label} is broadly stable",
                 "evidence": f"Last 3 months vs previous 3 months change is {change:.1f}% (within +/-10%)." + _partial_suffix,
-                "steps": ["Focus on the weakest segment below instead of changing everything.",
+                "steps": ["Focus on the weakest segment below instead of changing everything." if _business else "Check the main breakdown below for segments moving against the overall trend.",
                           "Keep a monthly review of this dashboard to catch a drop early."]})
 
     # 2) Weakest / strongest segment of the most meaningful category
@@ -129,8 +134,8 @@ def recommendations(df: pd.DataFrame, horizon: int = 3) -> list[dict]:
             if float(weakest["value"]) < 0.5 * float(cat["value"].iloc[0]):
                 recs.append({
                 "title": f"Weakest {col}: '{weakest[col]}'",
-                "evidence": f"'{weakest[col]}' contributes only {format_number(weakest['value'])} {label} "
-                            f"vs top '{cat.iloc[0][col]}' at {format_number(cat['value'].iloc[0])}.",
+                "evidence": f"'{weakest[col]}' contributes only {_sym}{format_number(weakest['value'])} {label} "
+                            f"vs top '{cat.iloc[0][col]}' at {_sym}{format_number(cat['value'].iloc[0])}.",
                 "steps": [f"Check why '{weakest[col]}' is low: fewer records, lower value per record, or recent drop?",
                           "Give it one clear owner and a 30-day target; review weekly.",
                           "If it stays weakest after 2 months with effort, consider stopping/replacing it."]})
@@ -168,8 +173,8 @@ def recommendations(df: pd.DataFrame, horizon: int = 3) -> list[dict]:
                              f"{best['value']:.1f}%)",
                     "evidence": f"{pretty_label(col)} margin gap is "
                                 f"{gap:.1f} points; closing half of it on "
-                                f"{worst[col]} sales ({format_number(_worst_sales)}) "
-                                f"adds about {format_number(_prize)} profit "
+                                f"{worst[col]} sales ({_sym}{format_number(_worst_sales)}) "
+                                f"adds about {_sym}{format_number(_prize)} profit "
                                 f"({(_prize / abs(_total_profit) * 100):.1f}% of "
                                 "total profit) without needing more orders.",
                     "steps": [
@@ -218,6 +223,6 @@ def recommendations(df: pd.DataFrame, horizon: int = 3) -> list[dict]:
             "evidence": f"Predicted {label} with {fc.get('model', 'forecast model')}: " + ", ".join(
                 f"{r.month} ~{format_number(r.predicted)} (range {format_number(r.lower)}-{format_number(r.upper)})"
                 for r in nxt.itertuples()) + ".",
-            "steps": ["Plan stock/people/budget for the middle number, keep buffer up to the upper range.",
+            "steps": ["Plan stock/people/budget for the middle number, keep buffer up to the upper range." if _business else "Plan using the middle number, keep buffer up to the upper range, and check the drivers behind the forecast.",
                       "Compare actual vs predicted every month; if actual is below the lower range twice, investigate immediately."]})
     return recs

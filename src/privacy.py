@@ -31,6 +31,8 @@ DATA_SESSION_KEYS = (
     "agent_memory",
     "agent_run",
     "qa_answer",
+    "qa_question_text",
+    "qa_needs_recompute",
     "qa_dataset_id",
     "agent_dataset_id",
     "report_pdf",

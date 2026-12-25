@@ -90,7 +90,7 @@ class TestRateKpiMeanNotSum(unittest.TestCase):
     def test_accuracy_and_sla_pick_right_column(self):
         self.assertIn("Accuracy", answer_question(
             "accuracy by team", self.df).text)
-        self.assertIn("Sla Met", answer_question(
+        self.assertIn("SLA Met", answer_question(
             "sla by team", self.df).text)
         self.assertIn("75.0%", answer_question(
             "total sla_met", self.df).text)

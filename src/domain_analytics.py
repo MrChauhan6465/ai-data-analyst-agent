@@ -17,7 +17,8 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 
-from src.analyzer import (format_number, is_geo_column, latest_value,
+from src.analyzer import (currency_symbol, format_number, is_geo_column,
+                          latest_value,
                           measure_kind, measure_unit, pretty_label,
                           profile, _norm_name)
 
@@ -125,7 +126,8 @@ def _stocks(df):
         f"OHLCV stock data: {len(table)} symbol(s), "
         f"{format_number(len(work))} trading rows. Best period return: "
         f"{best['symbol']} {best['period_return_pct']:+.1f}% "
-        f"(latest close {format_number(best['latest_close'])}); "
+        f"(latest close {currency_symbol(work)}"
+        f"{format_number(best['latest_close'])}); "
         f"weakest: {worst['symbol']} {worst['period_return_pct']:+.1f}%. "
         f"Highest volatility: {riskiest['symbol']} "
         f"{riskiest['volatility_pct_annualised']:.1f}% annualised. "
@@ -239,9 +241,15 @@ def _epidemic(df):
             if prior:
                 change = (recent - prior) / prior * 100
                 kpis["new_cases_7day_change_pct"] = round(change, 1)
-                trend_text = (f" Latest 7-day average "
-                              f"{format_number(recent)}/day "
-                              f"({change:+.1f}% vs prior week).")
+                _end = pd.Timestamp(daily.index[-1]).date()
+                _start = pd.Timestamp(daily.index[-7]).date()
+                _prior_end = pd.Timestamp(daily.index[-8]).date()
+                _prior_start = pd.Timestamp(daily.index[-14]).date()
+                trend_text = (
+                    f" Latest 7 recorded days ({_start} to {_end}) "
+                    f"averaged {format_number(recent)}/day "
+                    f"({change:+.1f}% vs prior 7 recorded days "
+                    f"{_prior_start} to {_prior_end}).")
     if positivity:
         vals = pd.to_numeric(work[positivity], errors="coerce").dropna()
         if len(vals):
@@ -288,7 +296,7 @@ def _epidemic(df):
         insights.append(_insight(
             65 if change > 20 else 45,
             f"New cases {'rising' if change > 0 else 'falling'} "
-            f"{abs(change):.1f}% week-on-week (7-day average)",
+            f"{abs(change):.1f}% vs prior 7 recorded days",
             trend_text.strip(),
             "Check testing volume/positivity alongside cases — "
             "more testing alone can raise case counts."))
@@ -372,16 +380,17 @@ def _finance(df):
             kpis["top_spending_share_pct"] = float(
                 top["share_of_spending_pct"])
             top_text = (f" Biggest spending head: {top['category']} "
-                        f"{format_number(top['spending'])} "
+                        f"{currency_symbol(work)}{format_number(top['spending'])} "
                         f"({top['share_of_spending_pct']:.1f}% of spending).")
     if balance:
         account = _find(work, "account", "bank", "wallet")
         latest = latest_value(work, balance, entity=account)
         if latest is not None:
             kpis["latest_balance"] = round(latest, 2)
+    _sym = currency_symbol(work)
     summary = (
-        f"Personal finance: income {format_number(income)}, spending "
-        f"{format_number(spending)}, net savings {format_number(net)} "
+        f"Personal finance: income {_sym}{format_number(income)}, spending "
+        f"{_sym}{format_number(spending)}, net savings {_sym}{format_number(net)} "
         f"({kpis['savings_rate_pct']}% savings rate) over "
         f"{months} month(s)." + top_text
         + " Income and spending are separated — adding them together "
@@ -389,9 +398,9 @@ def _finance(df):
     insights = [_insight(
         60 if (kpis["savings_rate_pct"] or 0) < 10 else 40,
         f"Savings rate is {kpis['savings_rate_pct']}%",
-        f"Net {format_number(net)} on income {format_number(income)}; "
+        f"Net {_sym}{format_number(net)} on income {_sym}{format_number(income)}; "
         f"average monthly spending "
-        f"{format_number(kpis.get('avg_monthly_spending', spending))}.",
+        f"{_sym}{format_number(kpis.get('avg_monthly_spending', spending))}.",
         "Automate a fixed transfer on income day; review the top "
         "spending head before cutting small items.")]
     if kpis.get("top_spending_share_pct", 0) >= 30:
@@ -917,6 +926,11 @@ def _cache_key(df):
 
 
 def domain_analysis(df: pd.DataFrame) -> dict:
+    """Cached domain detection; see _domain_analysis_uncached().
+
+    The cache is keyed by shape/columns/numeric totals because the
+    dashboard, insights and Q&A all ask the same question per rerun.
+    """
     key = _cache_key(df)
     if key in _DOMAIN_CACHE:
         return _DOMAIN_CACHE[key]
@@ -1016,6 +1030,32 @@ def domain_answer(question: str, df: pd.DataFrame):
             result = geo
         else:
             return None
+    # Latest close is a per-symbol level: answer that exact question
+    # with the ranked latest-close table, not period-return summary.
+    if result["domain"] == "stocks" and "latest close" in q:
+        table = result.get("table", pd.DataFrame())
+        if table is not None and not table.empty and \
+                {"symbol", "latest_close"} <= set(table.columns):
+            ranked = table[["symbol", "latest_close"]].sort_values(
+                "latest_close", ascending=False).reset_index(drop=True)
+            top = ranked.iloc[0]
+            from src.analyzer import currency_symbol
+            sym = currency_symbol(df)
+            listing = ", ".join(
+                f"{r.symbol} {sym}{format_number(r.latest_close)}"
+                for r in ranked.itertuples())
+            if any(w in q for w in ("highest", "maximum", "max", "top", "largest")):
+                text = (f"Highest latest close: {top['symbol']} at "
+                        f"{sym}{format_number(top['latest_close'])}. "
+                        f"Latest close by symbol: {listing}.")
+            elif any(w in q for w in ("lowest", "minimum", "min", "smallest")):
+                low = ranked.iloc[-1]
+                text = (f"Lowest latest close: {low['symbol']} at "
+                        f"{sym}{format_number(low['latest_close'])}. "
+                        f"Latest close by symbol: {listing}.")
+            else:
+                text = f"Latest close by symbol: {listing}."
+            return {"text": text, "table": ranked, "domain": "stocks"}
     text = result["summary"] + " Limit: " + result.get("limits", "")
     return {"text": text, "table": result.get("table", pd.DataFrame()),
             "domain": result["domain"]}

@@ -27,6 +27,7 @@ def _last_complete_month_end() -> pd.Timestamp:
 
 
 def make_sample_sales(rows: int = 600, seed: int = 42) -> pd.DataFrame:
+    """Synthetic 12-month sales sample; labelled synthetic in the UI."""
     rng = np.random.default_rng(seed)
     _end = _sample_end()
     _start = (_end - pd.DateOffset(months=11)).replace(day=1)

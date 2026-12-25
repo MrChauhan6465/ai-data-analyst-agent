@@ -439,7 +439,8 @@ _COMPARISON_CACHE: dict = {}
 
 def ml_forecast_comparison(df: pd.DataFrame, horizon: int = 3,
                            measure: str | None = None,
-                           driver_overrides: dict | None = None) -> dict:
+                           driver_overrides: dict | None = None,
+                           backtest_df: pd.DataFrame | None = None) -> dict:
     """Backtest baseline vs ML vs neural net; forecast with the winner.
 
     Any numeric measure, horizon 1-12. `driver_overrides` is the
@@ -476,8 +477,15 @@ def ml_forecast_comparison(df: pd.DataFrame, horizon: int = 3,
 
     values = hist["value"].to_numpy(dtype=float)
     month_numbers = pd.DatetimeIndex(hist["month"]).month.tolist()
-    train_values, test_values = values[:-3], values[-3:]
-    train_months = month_numbers[:-3]
+    # What-if scenario months are future inputs, not history: model
+    # selection/backtest must use actual history only, while the
+    # winner refits on all values incl. scenario for the forecast.
+    bt_hist = (monthly_series(backtest_df, measure, aggregation)
+               if backtest_df is not None else hist)
+    bt_values = bt_hist["value"].to_numpy(dtype=float)
+    bt_month_numbers = pd.DatetimeIndex(bt_hist["month"]).month.tolist()
+    train_values, test_values = bt_values[:-3], bt_values[-3:]
+    train_months = bt_month_numbers[:-3]
     # Driver features (lagged one month, no leakage). Backtest training
     # rows only ever see drivers from inside the training period; the
     # recursive backtest carries the last TRAIN driver forward instead of
@@ -485,8 +493,11 @@ def ml_forecast_comparison(df: pd.DataFrame, horizon: int = 3,
     drivers = detect_drivers(df, measure)
     driver_series = monthly_drivers(df, drivers,
                                     pd.DatetimeIndex(hist["month"]))
+    bt_driver_series = (monthly_drivers(
+        backtest_df, drivers, pd.DatetimeIndex(bt_hist["month"]))
+        if backtest_df is not None else driver_series)
     drivers_used = list(driver_series.keys())
-    train_drivers = {k: v[:-3] for k, v in driver_series.items()}
+    train_drivers = {k: v[:-3] for k, v in bt_driver_series.items()}
     last_train_driver_lags = [v[-1] for v in train_drivers.values()] or None
     last_driver_lags = [v[-1] for v in driver_series.values()] or None
     bounds = measure_bounds(df, measure, values)
@@ -514,7 +525,7 @@ def ml_forecast_comparison(df: pd.DataFrame, horizon: int = 3,
     X_train, y_train = _training_matrix(train_values.tolist(), train_months,
                                         train_drivers or None)
     _cache_key = (measure, horizon, tuple(u[0] for u in unavailable),
-                  tuple(np.round(values, 2)),
+                  tuple(np.round(values, 2)), tuple(np.round(bt_values, 2)),
                   tuple(drivers_used),
                   tuple(tuple(np.round(v, 4)) for v in driver_series.values()),
                   tuple(sorted((k, str(v)) for k, v in overrides.items())))
@@ -526,7 +537,7 @@ def ml_forecast_comparison(df: pd.DataFrame, horizon: int = 3,
         name, model = item
         if name == SEASONAL_NAIVE:
             bt = seasonal_naive_predict(
-                list(values[:-3]) if len(values) >= 15 else [], 3, bounds)
+                list(bt_values[:-3]) if len(bt_values) >= 15 else [], 3, bounds)
             if bt is None:
                 return {"model": name, "backtest_mae": None,
                         "backtest_rmse": None, "backtest_mape_pct": None,
@@ -549,11 +560,11 @@ def ml_forecast_comparison(df: pd.DataFrame, horizon: int = 3,
                                "trend/seasonal profile (same correction "
                                "as the shown forecast)"
                                if flat_info else "")}
-        if "Neural" in name and len(hist) < MIN_MONTHS_MLP:
+        if "Neural" in name and len(bt_hist) < MIN_MONTHS_MLP:
             return {"model": name, "backtest_mae": None, "backtest_rmse": None,
                     "backtest_mape_pct": None,
                     "note": f"skipped: neural net needs >= {MIN_MONTHS_MLP} months, "
-                            f"data has {len(hist)}"}
+                            f"data has {len(bt_hist)}"}
         try:
             model.fit(X_train, y_train)
             bt, flat_info = _flat_shape_correction(

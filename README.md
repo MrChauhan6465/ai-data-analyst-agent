@@ -52,6 +52,7 @@ Upload your own `.xlsx`, `.xls` or `.csv`, or try a built-in sample:
 | Sales / orders / e-commerce | Revenue, profit, margin, AOV, discount, region/product trends |
 | Customers / CRM | RFM segments, cohort retention, churn-risk save list |
 | Tickets / SLA / operations | Breach rate, CSAT/resolution KPIs, KPI-drop RCA |
+| Call-center aggregates | Incoming/answered/abandoned reconciliation, answer & abandonment rates, service level, weighted answer-speed/talk/waiting durations |
 | Epidemic time series | Latest cumulative cases, CFR, recovery, positivity, alerts |
 | Stocks OHLCV | Per-symbol return, volatility, max drawdown, Close forecast |
 | Weather / IoT | Temperature/rainfall/AQI or device error and battery KPIs |
@@ -82,6 +83,7 @@ Capture instructions: [`docs/screenshots/README.md`](docs/screenshots/README.md)
 - P1/P2/P3 prioritised insights: what is wrong, what may happen, what to do
 - Evidence-based recommendations tied to computed numbers, not generic advice
 - Dashboard name, subtitle, logo, background, theme, font and text-size controls
+- Responsive phone layout: KPI cards and charts stack in one column, upload/submit controls are full-width, tables scroll inside their own box
 
 ### Agent Q&A
 - Multi-part goals, for example:  
@@ -307,7 +309,7 @@ sales, customer, ticket, epidemic, stocks, weather and survey samples.
 ## Roadmap
 
 - [ ] Add real screenshots and a short demo video/GIF
-- [ ] Deploy the live Streamlit demo and replace the placeholder link above
+- [x] Deploy the live Streamlit demo
 - [ ] Calendar features such as days-in-month for forecasting
 - [ ] Stronger seasonal forecasting with longer histories
 - [ ] Saved dashboard layouts and reusable analysis templates

@@ -14,13 +14,15 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
-from src.analyzer import (JUNK_CATEGORY_VALUES, category_data,
+from src.analyzer import (JUNK_CATEGORY_VALUES, category_data, currency_symbol,
                           default_aggregation, format_number,
                           is_id_like as _is_id_like, latest_value,
                           measure_kind, monthly_measure_series,
                           pick_measure, growth_summary, pretty_label,
                           primary_category, profile, trend_data,
-                          weighted_discount, _entity_col)
+                          weighted_discount, weighted_mean, weight_column_for,
+                          call_center_metrics,
+                          _entity_col)
 from src.forecast import (forecast as _forecast, is_forecast_question,
                           parse_forecast_horizon,
                           requested_forecast_months)
@@ -128,6 +130,7 @@ ENTITY_ALIASES = {
     "course": ["course", "subject", "program"],
     "plant": ["plant", "station"],
     "hospital": ["hospital"],
+    "symbol": ["symbol", "ticker"],
 }
 
 # Measure words a user may ask for -> column-name hints that can honestly
@@ -166,7 +169,16 @@ MEASURE_ALIASES = {
     "weight": ["weight"],
     "height": ["height"],
     "temperature": ["temperature", "temp"],
-    "duration": ["duration", "time taken", "resolution time"],
+    "duration": ["duration", "time taken", "resolution time",
+                 "handle time", "talk time"],
+    "aht": ["handle time", "aht", "duration"],
+    "csat": ["csat", "satisfaction"],
+    "fcr": ["fcr", "first call resolution"],
+    "abandon": ["abandon"],
+    "abandoned": ["abandon"],
+    "abandonment": ["abandon"],
+    "service": ["service level", "sla"],
+    "occupancy": ["occupancy"],
     "fees": ["fees", "fee"],
     "fee": ["fee", "fees"],
     "marks": ["marks", "score"],
@@ -177,6 +189,15 @@ MEASURE_ALIASES = {
     "stay": ["stay", "duration"],
     "attrition": ["attrition", "churn"],
     "attendance": ["attendance"],
+    "dividend": ["dividend"],
+    "yield": ["yield"],
+    "eps": ["eps", "earnings per share"],
+    "pe": ["pe ratio", "p/e", "price earnings"],
+    "beta": ["beta"],
+    "market cap": ["market cap", "market capitalization"],
+    "book value": ["book value"],
+    "roe": ["roe", "return on equity"],
+    "roce": ["roce", "return on capital"],
 }
 
 SUPERLATIVE_WORDS = ["most", "highest", "best", "largest", "top selling",
@@ -362,7 +383,8 @@ def _find_filters(question: str, df: pd.DataFrame, prof) -> dict:
 
 _RATE_NAME_HINTS = {"pct", "percent", "rate", "ratio", "accuracy",
                     "correct", "sla", "met", "pass", "passed", "flag",
-                    "recovered", "attrition"}
+                    "recovered", "attrition", "abandonment",
+                    "occupancy", "fcr"}
 
 
 def _is_binary(df: pd.DataFrame, col: str | None) -> bool:
@@ -381,7 +403,9 @@ def _is_rate_measure(df: pd.DataFrame, col: str | None) -> bool:
     if not col:
         return False
     tokens = set(re.split(r"[^a-z]+", col.lower()))
-    return _is_binary(df, col) or bool(tokens & _RATE_NAME_HINTS)
+    return (_is_binary(df, col) or "%" in col
+            or "service level" in col.lower()
+            or bool(tokens & _RATE_NAME_HINTS))
 
 
 def _rate_scale(df: pd.DataFrame, col: str | None) -> float:
@@ -612,6 +636,11 @@ def unsupported_reason(question: str, df: pd.DataFrame) -> str | None:
 
 
 def parse_question(question: str, df: pd.DataFrame) -> Intent:
+    """Turn English/Hinglish wording into a validated Intent.
+
+    The parser only decides what was asked; execute_intent() computes
+    the number from the DataFrame, so wording can never invent data.
+    """
     prof = profile(df)
     q = normalize_question(question)
     intent = Intent()
@@ -662,6 +691,23 @@ def parse_question(question: str, df: pd.DataFrame) -> Intent:
         intent.aggregation = "per_unit"
         intent.measure = profit_col if "profit" in q else sales_col
         intent.denominator = qty_col
+    elif re.search(r"\b(calls?|call volume)\b", q) and not re.search(
+            r"\b(duration|handle|talk|wait|hold|csat|sla|fcr|abandon|"
+            r"quality|score|rate|percent|average|avg|median)\b", q):
+        # "total calls by channel" / "how many calls": sum the volume
+        # column on aggregated agent-day data, count rows on
+        # one-row-per-call data. Never average an Index column.
+        calls_col = next(
+            (c for c in prof.numeric_cols
+             if any(h in c.lower() for h in
+                    ("calls handled", "calls answered", "calls offered",
+                     "total calls", "call volume"))), None)
+        if calls_col:
+            intent.aggregation = "sum"
+            intent.measure = calls_col
+        else:
+            intent.aggregation = "count"
+            intent.measure = pick_measure(df, prof)
     elif re.search(r"\bhow many\s+(employees|patients|students|records|"
                    r"rows|tickets|customers|users|people)\b", q) and \
             not re.search(r"\bby\b", q):
@@ -695,6 +741,11 @@ def parse_question(question: str, df: pd.DataFrame) -> Intent:
                                 ("salary", ["salary", "pay", "wage"]),
                                 ("cost", ["cost"]),
                                 ("sla", ["sla"]),
+                                ("aht", ["handle time", "aht", "duration"]),
+                                ("csat", ["csat", "satisfaction"]),
+                                ("fcr", ["fcr"]),
+                                ("duration", ["duration", "handle time",
+                                              "talk time"]),
                                 ("price", ["price"]),
                                 ("recovery", ["recovered", "recovery"]),
                                 ("pass", ["passed", "pass"]),
@@ -884,6 +935,8 @@ def evidence_answer(df: pd.DataFrame, group_col: str,
     elif any(h in _cols_lower for h in ("respondent", "satisfaction",
                                          "nps", "survey", "likert")):
         count_col = "respondents"
+    elif any(h in _cols_lower for h in ("call", "duration", "aht")):
+        count_col = "calls"
     else:
         count_col = "records"
     table = pd.DataFrame({count_col: grouped.size()})
@@ -902,6 +955,11 @@ def evidence_answer(df: pd.DataFrame, group_col: str,
                 _work = _work.sort_values(prof.date_cols[0])
             table[measure] = _work.groupby(group_col)[measure].agg(
                 aggregation)
+            if aggregation == "mean":
+                _weighted, _w = weighted_mean(_work, measure,
+                                              group_by=group_col)
+                if _w:
+                    table[measure] = _weighted
             if _is_rate_measure(df, measure):
                 table[measure] = table[measure] * _rate_scale(df, measure)
         else:
@@ -1539,6 +1597,74 @@ def _multi_part_answer(question: str, df: pd.DataFrame):
                   chart_table=(first_chart.chart_table
                                if first_chart else pd.DataFrame()))
 
+
+def _call_center_answer(question: str, df: pd.DataFrame):
+    """Exact ops answers from count reconciliation, not substitution.
+
+    Answer/abandonment rates derive from Answered/Abandoned over
+    Incoming; service level weights by incoming; answer-speed/talk
+    weight by answered; waiting weights by incoming.
+    """
+    q = normalize_question(question)
+    ops = call_center_metrics(df)
+    if not ops.get("ok"):
+        return None
+    def answer(label, value, formula, percent=False, measure=None):
+        shown = f"{value:.1f}%" if percent else format_number(value)
+        text = f"{label}: {shown} ({formula})."
+        table = pd.DataFrame([{"metric": label,
+                               "value": round(float(value), 2),
+                               "rows": len(df)}])
+        return Answer(text, table, {"type": "none"},
+                      Intent(aggregation="call_center", measure=measure),
+                      bullets=[text])
+    if "abandonment" in q or "abandon rate" in q or \
+            "abandoned rate" in q:
+        return answer(
+            "Abandonment Rate", ops["abandonment_rate_pct"],
+            f"Abandoned / Incoming = {format_number(ops['abandoned'])} / "
+            f"{format_number(ops['incoming'])}", percent=True,
+            measure=ops.get("abandoned_col"))
+    if "answer rate" in q or "answered rate" in q:
+        return answer(
+            "Answer Rate", ops["answer_rate_pct"],
+            f"Answered / Incoming = {format_number(ops['answered'])} / "
+            f"{format_number(ops['incoming'])}", percent=True,
+            measure=ops.get("answered_col"))
+    if "service level" in q and ops.get("service_level_pct") is not None:
+        return answer(
+            "Service Level", ops["service_level_pct"],
+            "weighted by " + pretty_label(ops.get("service_level_weight")),
+            percent=True, measure=ops.get("service_level_col"))
+    for phrase, key in (("answer speed", "answer_speed"),
+                        ("speed of answer", "answer_speed"),
+                        ("talk duration", "talk_duration"),
+                        ("talk time", "talk_duration"),
+                        ("waiting time", "waiting_time"),
+                        ("wait time", "waiting_time"),
+                        ("handle time", "handle_time")):
+        if phrase in q and ops.get(key) is not None:
+            col = ops[key + "_col"]
+            label = "Weighted average " + pretty_label(col).replace(
+                " (AVG)", "")
+            return answer(
+                label, ops[key],
+                f"from {format_number(len(df))} rows, weighted by "
+                + pretty_label(ops.get(key + "_weight")), measure=col)
+    for phrase, key in (("incoming calls", "incoming"),
+                        ("answered calls", "answered"),
+                        ("abandoned calls", "abandoned"),
+                        ("offered calls", "incoming"),
+                        ("handled calls", "answered")):
+        if phrase in q and ops.get(key) is not None and \
+                not re.search(r"\bby\b", q):
+            return answer(
+                f"Total {pretty_label(ops[key + '_col'])}", ops[key],
+                f"exact total from {format_number(len(df))} rows; "
+                "Incoming = Answered + Abandoned",
+                measure=ops.get(key + "_col"))
+    return None
+
 def _answer_question_inner(question: str, df: pd.DataFrame) -> Answer:
     q = normalize_question(question)
     _mp = _multi_part_answer(question, df)
@@ -1546,6 +1672,14 @@ def _answer_question_inner(question: str, df: pd.DataFrame) -> Answer:
         return _mp
     if "churn" in q or "win back" in q or "win-back" in q:
         return _churn_answer(question, df)
+    # Refuse unsupported entity/measure/filter BEFORE domain/call-center
+    # summaries, otherwise an absent measure (dividend yield) can be
+    # silently substituted with a domain headline (latest close).
+    refusal = unsupported_reason(question, df)
+    if refusal:
+        return Answer(refusal, pd.DataFrame(), {"type": "none"},
+                      Intent(aggregation="unsupported"),
+                      bullets=[refusal])
     try:
         from src.domain_analytics import domain_answer
         _domain = domain_answer(question, df)
@@ -1559,12 +1693,9 @@ def _answer_question_inner(question: str, df: pd.DataFrame) -> Answer:
     _vc = _value_compare_answer(question, df)
     if _vc is not None:
         return _vc
-    # Refuse unsupported entity/measure/filter instead of substituting.
-    refusal = unsupported_reason(question, df)
-    if refusal:
-        return Answer(refusal, pd.DataFrame(), {"type": "none"},
-                      Intent(aggregation="unsupported"),
-                      bullets=[refusal])
+    _ops_ans = None if is_forecast_question(q) else _call_center_answer(question, df)
+    if _ops_ans is not None:
+        return _ops_ans
     # KPI drop root-cause question, e.g. "why did RCA drop from 97 to 90?"
     if any(w in q for w in ["root cause", "rca drop", "why did", "kpi drop",
                             "accuracy drop", "drop reason", "gir gaya", "kyun gira"]):
@@ -1611,7 +1742,10 @@ def _answer_question_inner(question: str, df: pd.DataFrame) -> Answer:
               "why", "recommend", "drop", "report", "by ", "which",
               "how many", "how much", "compare", "growth", "median",
               "unique", "distinct", "share", "percentage", "wise", "year",
-              "next", "future",
+              "next", "future", "aht", "csat", "sla", "fcr",
+              "duration", "calls", "handle time", "abandon",
+              "occupancy", "response time", "answer speed",
+              "service level", "waiting", "talk", "rate",
               "excluding", "except", "between")
     if not any(w in q for w in _known) and \
             not find_entity_column(q, prof0.categorical_cols) and \
@@ -1681,11 +1815,12 @@ def _answer_question_inner(question: str, df: pd.DataFrame) -> Answer:
         method = fc.get("method") or fc.get("model") or "trend model"
         period = fc.get("period_label") or f"next {horizon} month(s)"
         period_word = fc.get("period_word") or "average"
+        _sym = currency_symbol(df) if any(h in str(fc.get("measure") or "").lower() for h in ("sales","profit","revenue","amount","price","close","salary","cost","fees")) else ""
         bullets = [
             f"{measure_name} predicted {period_word} for {period}: "
-            f"{format_number(fc.get('total_predicted'))} "
-            f"(plan range {format_number(fc.get('total_lower'))}–"
-            f"{format_number(fc.get('total_upper'))}).",
+            f"{_sym}{format_number(fc.get('total_predicted'))} "
+            f"(plan range {_sym}{format_number(fc.get('total_lower'))}–"
+            f"{_sym}{format_number(fc.get('total_upper'))}).",
             f"Monthly breakdown is in the table/chart below "
             f"({table['month'].iloc[0]} to {table['month'].iloc[-1]}).",
             f"Model: {method}. {bt_text}",
@@ -1825,6 +1960,7 @@ def _currency_note(question: str, df: pd.DataFrame) -> str | None:
 
 
 def answer_question(question: str, df: pd.DataFrame) -> Answer:
+    """Public Q&A entry point, with the currency note added once."""
     ans = _answer_question_inner(question, df)
     note = _currency_note(question, df)
     if note and note not in ans.text:
@@ -1924,6 +2060,19 @@ def execute_intent(intent: Intent, df: pd.DataFrame,
                 return series
             value, _ = weighted_discount(frame)
             return pd.Series([value])
+        if intent.aggregation == "mean" and measure:
+            # Aggregated agent-days: weight AHT/CSAT/SLA by volume.
+            _scale = (_rate_scale(df, measure)
+                      if _is_rate_measure(df, measure) else 1.0)
+            if group_col:
+                series, _w = weighted_mean(frame, measure,
+                                           group_by=group_col)
+                if _w:
+                    return series * _scale
+            else:
+                value, _w = weighted_mean(frame, measure)
+                if _w:
+                    return pd.Series([value * _scale])
         if intent.aggregation == "last" and measure:
             _frame = frame
             if prof.date_cols:
@@ -1945,12 +2094,18 @@ def execute_intent(intent: Intent, df: pd.DataFrame,
             return frame.groupby(group_col)[measure].agg(agg) * scale
         return pd.Series([getattr(frame[measure], agg)() * scale])
 
+    _weight_col = (weight_column_for(work, measure)
+                   if intent.aggregation == "mean" and measure else None)
     agg_label = {"sum": f"Total {label}",
                  "mean": ("Weighted average discount"
                           if measure and "discount" in measure.lower()
-                          else f"Average {label}"),
+                          else f"Weighted average {label}"
+                          if _weight_col else f"Average {label}"),
                  "count": ("Orders" if any("order" in c.lower() for c in prof.id_cols)
                         or any("sales" in c.lower() for c in prof.numeric_cols)
+                        else "Calls" if any(
+                            h in c.lower() for c in df.columns
+                            for h in ("call", "duration", "aht"))
                         else "Records"), "max": f"Maximum {label}",
                  "median": f"Median {label}",
                  "nunique": (f"Unique {pretty_label(intent.distinct_col)}"
@@ -2020,7 +2175,8 @@ def execute_intent(intent: Intent, df: pd.DataFrame,
         table.columns = [intent.group_by, "value"]
         table["value"] = table["value"].apply(
             lambda v: float(f"{float(v):.1f}") if is_percent
-            else round(float(v)))
+            else int(round(float(v))) if float(v) == round(float(v))
+            else round(float(v), 2))
         top_row = table.iloc[0]
         rank_word = "lowest" if intent.ascending else "top"
         text = (f"{agg_label} by {pretty_label(intent.group_by)}{scope}: "
@@ -2061,12 +2217,19 @@ def execute_intent(intent: Intent, df: pd.DataFrame,
 
     # Single-number answer
     value = float(agg_series(work).iloc[0])
+    _valid_rows = (int(work[measure].notna().sum())
+                   if measure and intent.aggregation in
+                   ("mean", "median", "max", "min") else len(work))
     table = pd.DataFrame([{"metric": agg_label,
                            "value": (float(f"{value:.1f}") if is_percent
-                                     else round(value)),
-                           "rows": len(work)}])
+                                     else int(round(value))
+                                     if value == round(value)
+                                     else round(value, 2)),
+                           "rows": _valid_rows}])
     text = (f"{agg_label}{scope}: {fmt(value)} "
-            f"(from {format_number(len(work))} rows).")
+            f"(from {format_number(_valid_rows)} rows"
+            + (f", weighted by {pretty_label(_weight_col)}"
+               if _weight_col else "") + ").")
     if measure and "discount" in measure.lower() and intent.aggregation == "mean":
         _cat = primary_category(work, prof)
         _series, _ = weighted_discount(work, group_by=_cat) if _cat else (None, False)

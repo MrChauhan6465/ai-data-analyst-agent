@@ -82,9 +82,30 @@ def export_excel(data: dict) -> bytes:
         chart_rows = []
         for chart in data["charts"]:
             frame = chart["data"].copy()
-            frame.insert(0, "chart", chart["title"])
-            frame.columns = ["chart", "group", "value"][:len(frame.columns)]
-            chart_rows.append(frame)
+            if frame.empty or not len(frame.columns):
+                continue
+            # Multi-series charts (close by symbol, forecast bands)
+            # carry >2 columns; melt them to chart/group/series/value
+            # instead of crashing on a 3-name rename.
+            group_col = frame.columns[0]
+            value_cols = [c for c in frame.columns[1:]]
+            if not value_cols:
+                continue
+            frame = frame.rename(columns={
+                c: f"__value_{i}" for i, c in enumerate(value_cols)
+                if c == "value"})
+            value_cols = [f"__value_{i}" if c == "value" else c
+                          for i, c in enumerate(value_cols)]
+            melted = frame.melt(id_vars=[group_col],
+                                value_vars=value_cols,
+                                var_name="series", value_name="value")
+            melted["series"] = melted["series"].replace(
+                {f"__value_{i}": "value"
+                 for i in range(len(value_cols))})
+            melted.insert(0, "chart", chart["title"])
+            melted = melted.rename(columns={group_col: "group"})
+            chart_rows.append(
+                melted[["chart", "group", "series", "value"]])
         if chart_rows:
             pd.concat(chart_rows, ignore_index=True).to_excel(
                 writer, sheet_name="Dashboard Data", index=False)
@@ -172,16 +193,37 @@ def export_excel(data: dict) -> bytes:
             for cell in sheet[1]:
                 cell.fill = header_fill
                 cell.font = header_font
+            from openpyxl.styles import Alignment
+            headers = [str(c.value or "") for c in sheet[1]]
+            metric_idx = headers.index("metric") + 1 if "metric" in headers else None
             for idx, column in enumerate(sheet.columns, 1):
-                values = [str(c.value)[:60] for c in column
-                          if c.value is not None]
-                width = min(70, max(12, max((len(v) for v in values),
-                                            default=12) + 2))
+                cells = list(column)
+                header = headers[idx - 1].lower()
+                numeric = [c.value for c in cells[1:] if isinstance(c.value, (int, float)) and not isinstance(c.value, bool)]
+                for cell in cells[1:]:
+                    if metric_idx and idx == metric_idx and isinstance(cell.value, str):
+                        cell.value = pretty_label(cell.value)
+                    if isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool):
+                        metric_name = str(sheet.cell(row=cell.row, column=metric_idx).value or "").lower() if metric_idx else ""
+                        label = header + " " + metric_name
+                        if any(h in label for h in ("pct", "percent", "margin", "rate", "share", "%")):
+                            cell.number_format = '0.0"%"'
+                        elif any(h in label for h in ("sales", "profit", "revenue", "amount", "price", "salary", "cost", "fees")):
+                            cell.number_format = '₹#,##0'
+                        elif "score" in label:
+                            cell.number_format = '0.0'
+                        elif abs(float(cell.value)) < 100 and float(cell.value) % 1:
+                            cell.number_format = '#,##0.00'
+                        else:
+                            cell.number_format = '#,##0'
+                        cell.alignment = Alignment(horizontal="right", vertical="top")
+                    elif isinstance(cell.value, str) and len(cell.value) > 45:
+                        cell.alignment = Alignment(wrap_text=True, vertical="top")
+                values = [str(c.value)[:60] for c in cells if c.value is not None]
+                width = min(46, max(13, max((len(v) for v in values), default=13) + 2))
+                if numeric:
+                    width = min(24, max(15, width))
                 sheet.column_dimensions[get_column_letter(idx)].width = width
-            for row in sheet.iter_rows(min_row=2):
-                for cell in row:
-                    if isinstance(cell.value, float):
-                        cell.number_format = '#,##0'
     return buffer.getvalue()
 
 
@@ -247,28 +289,53 @@ def export_pdf(data: dict) -> bytes:
     def table(frame: pd.DataFrame, max_rows=12):
         if frame is None or frame.empty:
             return
-        frame = frame.head(max_rows)
-        def _fmt(v):
-            if isinstance(v, float):
-                return format_number(v, decimals=1 if abs(v) < 100 else 0)
-            return str(v)[:60]
-        rows = [[str(c) for c in frame.columns]] + \
-               [[_fmt(v) for v in row] for row in frame.itertuples(index=False)]
-        t = Table(rows, repeatRows=1)
-        t.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(_cust.get("accent_color") or "#1f4e79")),
-            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("FONTSIZE", (0, 0), (-1, -1), 8),
-            ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1),
-             [colors.white, colors.HexColor("#eef3f8")]),
-        ]))
-        story.append(t)
-        story.append(Spacer(1, 4 * mm))
+        frame = frame.head(max_rows).copy()
+        if {"metric", "value"} <= set(frame.columns):
+            frame["metric"] = frame["metric"].map(lambda v: pretty_label(str(v)))
+        import html as _html
+        from reportlab.lib.styles import ParagraphStyle
+        cell_style = ParagraphStyle("cell", parent=styles["Normal"], fontSize=8, leading=10)
+        head_style = ParagraphStyle("head", parent=cell_style, textColor=colors.white, fontName="Helvetica-Bold")
+        def _fmt(v, col, row=None):
+            label = str(col).lower()
+            if row is not None and "metric" in frame.columns:
+                label += " " + str(row.get("metric", "")).lower()
+            if isinstance(v, float) and pd.isna(v):
+                return ""
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                if any(h in label for h in ("pct", "percent", "margin", "rate", "share", "%")):
+                    return f"{float(v):.1f}%"
+                return format_number(v, decimals=1 if abs(v) < 100 and float(v) % 1 else 0)
+            return str(v)[:90]
+        rows = [[Paragraph(_html.escape(pretty_label(str(c))), head_style) for c in frame.columns]]
+        numeric_cols = set()
+        for _, row in frame.iterrows():
+            cells = []
+            for c in frame.columns:
+                v = row[c]
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    numeric_cols.add(c)
+                cells.append(Paragraph(_html.escape(_fmt(v, c, row)), cell_style))
+            rows.append(cells)
+        weights = []
+        for c in frame.columns:
+            longest = max([len(pretty_label(str(c)))] + [len(str(v)) for v in frame[c].head(12)])
+            weights.append(min(42, max(12, longest)))
+        col_widths = [180 * mm * w / (sum(weights) or 1) for w in weights]
+        t = Table(rows, repeatRows=1, colWidths=col_widths)
+        style = [("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(_cust.get("accent_color") or "#1f4e79")),
+                 ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                 ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+                 ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#eef3f8")]),
+                 ("VALIGN", (0, 0), (-1, -1), "TOP")]
+        for i, c in enumerate(frame.columns):
+            if c in numeric_cols:
+                style.append(("ALIGN", (i, 1), (i, -1), "RIGHT"))
+        t.setStyle(TableStyle(style)); story.append(t); story.append(Spacer(1, 4 * mm))
 
     heading("KPIs")
     table(_kpi_table(data))
-    heading("Executive summary — prioritised insights (P1 first)")
+    heading("Executive summary — prioritised insights (highest priority first)")
     bullets([data["industry"]["priority"]["summary"]])
     table(data["industry"]["priority"]["table"], max_rows=8)
     heading("Data validation (before cleaning choices)")

@@ -21,8 +21,10 @@ from src.analyzer import (category_data, category_priority, currency_info,
                           format_compact, format_number, growth_summary,
                           insights, is_binary_measure, is_id_like,
                           latest_value, measure_kind, period_coverage,
+                          call_center_metrics, is_percent_measure,
+                          percent_scale,
                           pick_measure, plural_label, pretty_label, profile,
-                          trend_data,
+                          trend_data, weight_column_for, weighted_mean,
                           weighted_discount, _entity_col)
 from src.charts import best_fit_chart_type, chart_subtitle
 
@@ -66,18 +68,45 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
     has_order_id = order_id is not None
     order_count = (int(df[order_id].nunique(dropna=True))
                    if order_id else len(df))
-    def card(label, raw, percent=False, unit="", help_text=None):
+    def card(label, raw, percent=False, unit="", help_text=None, exact_value=False):
         exact = (f"{raw:.1f}%" if percent else format_number(raw))
         if unit and not percent:
-            exact = f"{exact} {unit}"
+            exact = f"{unit}{exact}" if unit in "₹$€£" else f"{exact} {unit}"
         # Compact display prevents Streamlit metric truncation;
         # exact value stays in help/definitions.
-        value = exact if percent else format_compact(raw)
+        value = exact if percent or exact_value else format_compact(raw)
         if unit and not percent:
-            value = f"{value} {unit}"
+            value = f"{unit}{value}" if unit in "₹$€£" else f"{value} {unit}"
         return {"label": label, "value": value,
                 "exact": exact,
                 "help": help_text or f"Exact: {exact}"}
+
+    def avg_card(col):
+        """Average KPI, weighted by volume when rows are aggregated.
+
+        Agent-day AHT/CSAT/SLA must weight by calls handled; the
+        label/help say so instead of hiding a simple row mean.
+        """
+        value, weight = weighted_mean(df, col)
+        if value is None:
+            return None
+        label = pretty_label(col)
+        if label.lower().startswith(("avg ", "average ")):
+            label = label.split(" ", 1)[1]
+        percent = is_percent_measure(df, col)
+        if percent:
+            value = float(value) * percent_scale(df, col)
+        valid = int(df[col].notna().sum())
+        help_text = (
+            f"Weighted by {pretty_label(weight)} "
+            f"({format_number(float(df[weight].sum()))} total) over "
+            f"{format_number(valid)} records — high-volume rows count "
+            "more than low-volume rows."
+            if weight else
+            f"Mean of {pretty_label(col)} over "
+            f"{format_number(valid)} records with a value.")
+        return card(("Weighted avg " if weight else "Average ") + label,
+                    float(value), percent=percent, help_text=help_text)
 
     def enrich(cards):
         """Fill thin KPI rows from whatever the data actually has.
@@ -147,15 +176,11 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
                     continue
                 if any(h in col.lower() for h in
                        ("csat", "satisfaction", "resolution",
-                        "response time", "handle time", "wait",
-                        "sla", "rating")):
-                    label = f"Average {pretty_label(col)}"
-                    if label.lower() not in labels:
-                        cards.append(card(
-                            label, float(df[col].mean()),
-                            help_text=(f"Mean of {pretty_label(col)} "
-                                       f"over {format_number(len(df))} "
-                                       "records.")))
+                        "response time", "handle time", "duration",
+                        "wait", "sla", "fcr", "rating")):
+                    _card = avg_card(col)
+                    if _card and _card["label"].lower() not in labels:
+                        cards.append(_card)
         if len(cards) < 6:
             priority = next((c for c in prof.categorical_cols
                              if "priority" in c.lower()), None)
@@ -194,6 +219,53 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
         return cards[:6]
 
     cards = [card("Orders" if has_order_id else "Records", order_count)]
+    _ops = call_center_metrics(df)
+    if _ops.get("ok"):
+        # Call-center aggregate file: stakeholder KPIs are the call
+        # funnel + reconciled rates + weighted durations. Highest/
+        # lowest talk duration or a Records-only row would bury them.
+        ops_cards = []
+        for label, key in (("Incoming Calls", "incoming"),
+                           ("Answered Calls", "answered"),
+                           ("Abandoned Calls", "abandoned")):
+            if _ops.get(key) is not None:
+                ops_cards.append(card(
+                    label, _ops[key], exact_value=True,
+                    help_text=(f"Exact total: {format_number(_ops[key])}. "
+                               "Incoming = Answered + Abandoned "
+                               f"({format_number(_ops['answered'])} + "
+                               f"{format_number(_ops['abandoned'])}).")))
+        if _ops.get("answer_rate_pct") is not None:
+            ops_cards.append(card(
+                "Answer Rate", _ops["answer_rate_pct"], percent=True,
+                help_text=("Answered / Incoming calls = "
+                           f"{format_number(_ops['answered'])} / "
+                           f"{format_number(_ops['incoming'])}.")))
+        if _ops.get("abandonment_rate_pct") is not None:
+            ops_cards.append(card(
+                "Abandonment Rate", _ops["abandonment_rate_pct"],
+                percent=True,
+                help_text=("Abandoned / Incoming calls = "
+                           f"{format_number(_ops['abandoned'])} / "
+                           f"{format_number(_ops['incoming'])}.")))
+        if _ops.get("service_level_pct") is not None:
+            ops_cards.append(card(
+                "Service Level", _ops["service_level_pct"], percent=True,
+                help_text=("Weighted by "
+                           f"{pretty_label(_ops.get('service_level_weight'))} "
+                           "(incoming/offered denominator).")))
+        for key in ("answer_speed", "talk_duration", "waiting_time",
+                    "handle_time"):
+            col = _ops.get(key + "_col")
+            if col and _ops.get(key) is not None:
+                _label = pretty_label(col)
+                _label = _label.replace(" (AVG)", "").replace(" Avg", "")
+                ops_cards.append(card(
+                    f"Weighted avg {_label}", _ops[key], exact_value=True,
+                    help_text=("Weighted by "
+                               f"{pretty_label(_ops.get(key + '_weight'))} "
+                               f"over {format_number(len(df))} records.")))
+        return ops_cards
     try:
         from src.domain_analytics import domain_analysis
         _domain = domain_analysis(df)
@@ -236,11 +308,14 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
                          "drawdown symbol.")
             if isinstance(_val, (int, float)) and not isinstance(_val, bool):
                 _unit = _unit_for.get(str(_key), "")
+                _sym = currency_symbol(df)
+                if _sym and any(h in str(_key).lower() for h in ("close","price","sales","profit","revenue","amount","balance","income","spending")):
+                    _unit = _sym + _unit
                 if "not stated" in str(_unit):
                     _unit = ""
                     _help = _help or "Unit not stated in file."
                 cards.append(card(_label, float(_val),
-                                  percent="_pct" in str(_key),
+                                  percent=("_pct" in str(_key) or str(_key).startswith("pct_")),
                                   unit=_unit, help_text=_help))
             elif isinstance(_val, str) and len(_val) <= 24:
                 cards.append({"label": _label, "value": _val,
@@ -258,8 +333,9 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
                 cards.append(card(f"Latest {pretty_label(measure)}",
                                   _latest))
         else:
-            cards.append(card(f"Average {pretty_label(measure)}",
-                              float(df[measure].mean())))
+            _avg = avg_card(measure)
+            if _avg:
+                cards.append(_avg)
         cards.append(card(f"Highest {pretty_label(measure)}",
                           float(df[measure].max())))
         cards.append(card(f"Lowest {pretty_label(measure)}",
@@ -273,16 +349,20 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
                 cards.append(card(f"Total {pretty_label(col)}",
                                   float(df[col].sum())))
             elif _k == "binary":
+                _rate, _w = weighted_mean(df, col)
                 cards.append(card(f"{pretty_label(col)} rate",
-                                  float(df[col].mean() * 100),
-                                  percent=True))
+                                  float(_rate * 100), percent=True,
+                                  help_text=(f"Weighted by "
+                                             f"{pretty_label(_w)}."
+                                             if _w else None)))
             elif _k == "cumulative":
                 _lat = latest_value(df, col, entity=_entity_col(df, prof))
                 if _lat is not None:
                     cards.append(card(f"Latest {pretty_label(col)}", _lat))
             else:
-                cards.append(card(f"Average {pretty_label(col)}",
-                                  float(df[col].mean())))
+                _avg = avg_card(col)
+                if _avg:
+                    cards.append(_avg)
         _sym = currency_symbol(df)
         if _sym:
             for _c in cards:
@@ -353,8 +433,12 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
             continue
         vals = set(df[col].dropna().unique())
         if vals and vals <= {0, 1}:
+            _rate, _w = weighted_mean(df, col)
             cards.append(card(f"{pretty_label(col)} rate",
-                              float(df[col].mean() * 100), percent=True))
+                              float(_rate * 100), percent=True,
+                              help_text=(f"Weighted by "
+                                         f"{pretty_label(_w)}."
+                                         if _w else None)))
     for col in prof.numeric_cols:
         if len(cards) >= 6:
             break
@@ -362,9 +446,11 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
             continue
         tokens = set(col.lower().replace("_", " ").split())
         if tokens & {"rating", "score", "marks", "age", "satisfaction",
-                     "attendance", "temperature"}:
-            cards.append(card(f"Average {pretty_label(col)}",
-                              float(df[col].mean())))
+                     "attendance", "temperature", "csat", "sla", "fcr",
+                     "duration", "handle", "aht"}:
+            _avg = avg_card(col)
+            if _avg:
+                cards.append(_avg)
     _sym = currency_symbol(df)
     if _sym:
         for _c in cards:
@@ -434,7 +520,8 @@ def dashboard_charts(df: pd.DataFrame,
     def add(title, data, x, kind, purpose, reason, chart_measure=None,
             group_by=None, aggregation="sum", denominator=None,
             value_format="number", auto=True, subtitle=None,
-            has_other=False, y_values=None, series_entity=None):
+            has_other=False, y_values=None, series_entity=None,
+            columns=None):
         key = (chart_measure or measure, group_by, aggregation)
         cap = limit if auto else hard_limit
         if data is None or data.empty or key in seen or len(charts) >= cap:
@@ -498,6 +585,7 @@ has_other=has_other,
             "reason": _subtitle, "measure": _measure,
             "group_by": group_by, "aggregation": aggregation,
             "denominator": denominator, "value_format": value_format,
+            "columns": columns,
             "entity": (_entity_col(df, prof)
                        if aggregation == "last"
                        and group_by == "__month__" else None),
@@ -505,6 +593,13 @@ has_other=has_other,
                 df, chart_measure or measure) == "cumulative"
                 or "balance" in str(chart_measure or measure).lower()
                 else "mean"),
+            "currency_symbol": (currency_symbol(df)
+                                if value_format != "percent" and any(
+                                    h in str(chart_measure or measure).lower()
+                                    for h in ("sales", "profit", "price",
+                                              "salary", "amount", "close",
+                                              "revenue", "cost", "fees"))
+                                else ""),
             "axis_label": (f"{pretty_label(chart_measure or measure)}"
                            + (" %" if value_format == "percent"
                               and "(%)" not in pretty_label(
@@ -818,6 +913,89 @@ has_other=has_other,
                           icon="🧾", include_other=True,
                           title=f"🧾 Records by {pretty_label(col)}",
                           reason="Record volume share.")
+
+    # No category/date to break down (call-center aggregate, pure
+    # numeric file): zero charts is a defect, not a dashboard. Show
+    # the call funnel / outcome share and distributions of the
+    # measures that exist. Index/ID columns are never charted.
+    if len(charts) < 3:
+        _ops = call_center_metrics(df)
+        if _ops.get("ok"):
+            _stages = [(label, _ops[key], _ops[key + "_col"])
+                       for label, key in (("Incoming", "incoming"),
+                                          ("Answered", "answered"),
+                                          ("Abandoned", "abandoned"))
+                       if _ops.get(key) is not None
+                       and _ops.get(key + "_col")]
+            if len(_stages) >= 2:
+                _data = pd.DataFrame(
+                    {"stage": [x[0] for x in _stages],
+                     "value": [x[1] for x in _stages]})
+                add("📞 Call funnel — incoming, answered, abandoned",
+                    _data, "stage", "category", "ranking",
+                    "Call volume funnel.",
+                    chart_measure=_stages[0][2], group_by="__totals__",
+                    aggregation="totals",
+                    columns=[x[2] for x in _stages],
+                    subtitle=("Exact call totals · Incoming = "
+                              "Answered + Abandoned · no date column, "
+                              "so this is not a time trend"))
+            _outcomes = [(label, _ops[key], _ops[key + "_col"])
+                         for label, key in (("Answered", "answered"),
+                                            ("Abandoned", "abandoned"))
+                         if _ops.get(key) is not None
+                         and _ops.get(key + "_col")]
+            if len(_outcomes) == 2:
+                _data = pd.DataFrame(
+                    {"outcome": [x[0] for x in _outcomes],
+                     "value": [x[1] for x in _outcomes]})
+                add("📞 Answered vs abandoned share", _data, "outcome",
+                    "category", "share", "Outcome share of incoming.",
+                    chart_measure=_outcomes[0][2],
+                    group_by="__totals__", aggregation="totals",
+                    columns=[x[2] for x in _outcomes],
+                    subtitle=(f"Answer rate {_ops['answer_rate_pct']:.1f}% · "
+                              f"abandonment {_ops['abandonment_rate_pct']:.1f}% "
+                              "of incoming calls"))
+        # Distributions: how each key measure spreads across records.
+        _dist_cols = []
+        for _col in ([measure] if measure else []) + prof.numeric_cols:
+            if _col and _col not in _dist_cols \
+                    and measure_kind(df, _col) not in ("id", "geo",
+                                                       "cumulative"):
+                _dist_cols.append(_col)
+        for _col in _dist_cols:
+            if len(charts) >= 6:
+                break
+            if any(c.get("measure") == _col
+                   and c.get("aggregation") == "distribution"
+                   for c in charts):
+                continue
+            _vals = pd.to_numeric(df[_col], errors="coerce").dropna()
+            if len(_vals) < 10 or _vals.nunique() < 4:
+                continue
+            _scale = percent_scale(df, _col)
+            _vals = _vals * _scale
+            try:
+                _binned = pd.cut(_vals, bins=8)
+            except ValueError:
+                continue
+            _counts = _binned.value_counts().sort_index()
+            _fmt = (lambda v: f"{v:.1f}" if abs(v) < 100
+                    else format_number(v))
+            _data = pd.DataFrame(
+                {"band": [f"{_fmt(i.left)}–{_fmt(i.right)}"
+                          for i in _counts.index],
+                 "value": _counts.values})
+            _pct = is_percent_measure(df, _col)
+            add(f"📊 {pretty_label(_col)} distribution", _data, "band",
+                "category", "ranking", "How values spread.",
+                chart_measure=_col, group_by="__distribution__",
+                aggregation="distribution",
+                value_format="percent" if _pct else "number",
+                subtitle=(f"Records per {pretty_label(_col)} band · "
+                          f"{len(_vals):,} records · distribution, "
+                          "not a total or time trend"))
     # ---- Extras only when user asks for more than the auto set
     if chart_count is not None and chart_count > _AUTO_CHARTS:
         if main and quantity and quantity != measure:
@@ -895,6 +1073,39 @@ def bullet_insights(df: pd.DataFrame, horizon: int = 3,
             continue
         wrong.append(issue["detail"])
 
+    _ops = call_center_metrics(df)
+    if _ops.get("ok"):
+        if _ops.get("abandonment_rate_pct") is not None and \
+                _ops["abandonment_rate_pct"] >= 5:
+            wrong.append(
+                f"Abandonment is {_ops['abandonment_rate_pct']:.1f}% "
+                f"({format_number(_ops['abandoned'])} of "
+                f"{format_number(_ops['incoming'])} incoming calls) — "
+                "above a 5% operational review threshold; answer rate "
+                f"is {_ops['answer_rate_pct']:.1f}%.")
+            actions.append(
+                "Reduce abandonment: (1) add capacity at peak queue "
+                "times, (2) offer callback instead of long waits, "
+                "(3) track abandonment and waiting time together "
+                "weekly, (4) check whether service level improves "
+                "without talk duration being rushed.")
+        if _ops.get("service_level_pct") is not None and \
+                _ops["service_level_pct"] < 80:
+            wrong.append(
+                f"Service level is {_ops['service_level_pct']:.1f}% "
+                "(weighted by incoming calls) — below an 80% "
+                "operational review threshold.")
+        if _ops.get("reconciliation_rows"):
+            wrong.append(
+                "Call counts do not reconcile on "
+                f"{_ops['reconciliation_rows']} row(s): Incoming != "
+                "Answered + Abandoned there, so rates from those "
+                "rows need source verification.")
+        if not prof.date_cols:
+            wrong.append(
+                "No real date column: trend, forecast and month "
+                "comparison are disabled for this call-center file; "
+                "Index/row order is not time.")
     recs = recommendations(df, horizon=horizon)
     rca = kpi_drop_rca(df)
     _rca_drop = bool(rca.get("ok") and rca.get("change_points", 0) < 0)
@@ -938,6 +1149,10 @@ def bullet_insights(df: pd.DataFrame, horizon: int = 3,
             actions = _sla + list(rca["steps"]) + \
                 [a for a in actions if a not in _sla]
 
+    _ysym = currency_symbol(df) if any(
+        h in str(measure or "").lower() for h in
+        ("sales", "profit", "revenue", "amount", "price", "close",
+         "salary", "cost", "fees")) else ""
     yoy = ({"ok": False} if is_binary_measure(df, measure)
            else growth_summary(df, measure=measure))
     if yoy.get("ok"):
@@ -946,11 +1161,11 @@ def bullet_insights(df: pd.DataFrame, horizon: int = 3,
         if neg and yoy["change"] > 0:
             wrong.append(
                 "Growth is partly offset: " + ", ".join(
-                    f"{o['category']} {format_number(o['change'])} YoY"
+                    f"{o['category']} {_ysym}{format_number(o['change'])} YoY"
                     for o in neg) + " — headline growth hides this decline.")
             actions.append(
                 f"Turn around {neg[0]['category']}: it fell "
-                f"{format_number(abs(neg[0]['change']))} year-on-year while "
+                f"{_ysym}{format_number(abs(neg[0]['change']))} year-on-year while "
                 "the total grew; check its price/stock/assortment before "
                 "spending more on the growing categories.")
     fc = forecast(df, horizon=horizon, measure=measure)
@@ -958,18 +1173,20 @@ def bullet_insights(df: pd.DataFrame, horizon: int = 3,
         future.append(f"Single forecast model: {fc.get('model', fc['method'])} "
                       "(same numbers in chart, Q&A and exports).")
         _word = fc.get("period_word") or "average"
+        _fsym = currency_symbol(df) if any(h in str(measure or "").lower() for h in ("sales","profit","revenue","amount","price","close","salary","cost","fees")) else ""
         future.append(
             f"{pretty_label(measure)} predicted {_word} for "
             f"{fc.get('period_label')}: "
-            f"{format_number(fc.get('total_predicted'))} (plan range "
-            f"{format_number(fc.get('total_lower'))}–"
-            f"{format_number(fc.get('total_upper'))}).")
+            f"{_fsym}{format_number(fc.get('total_predicted'))} (plan range "
+            f"{_fsym}{format_number(fc.get('total_lower'))}–"
+            f"{_fsym}{format_number(fc.get('total_upper'))}).")
         _rows = list(fc["forecast"].itertuples())
         for row in (_rows if len(_rows) <= 6 else _rows[:3]):
             future.append(
                 f"{row.month}: {pretty_label(measure)} predicted "
-                f"~{format_number(row.predicted)} (plan range "
-                f"{format_number(row.lower)}–{format_number(row.upper)}).")
+                f"~{_fsym}{format_number(row.predicted)} (plan range "
+                f"{_fsym}{format_number(row.lower)}–"
+                f"{_fsym}{format_number(row.upper)}).")
         if len(_rows) > 6:
             future.append("Full monthly breakdown is in the Future "
                           "prediction table below.")
@@ -979,7 +1196,7 @@ def bullet_insights(df: pd.DataFrame, horizon: int = 3,
         if _eb is not None and not getattr(_eb, "empty", True):
             _ecol = _eb.columns[0]
             future.append("Per-entity forecast (not collapsed): " + "; ".join(
-                f"{r[_ecol]} latest {format_number(r['latest'])}, forecast average {format_number(r['forecast_average'])}"
+                f"{r[_ecol]} latest {_fsym}{format_number(r['latest'])}, forecast average {_fsym}{format_number(r['forecast_average'])}"
                 for _, r in _eb.iterrows()) + ".")
         bt = fc.get("backtest") or {}
         if bt:
@@ -1025,7 +1242,7 @@ def bullet_insights(df: pd.DataFrame, horizon: int = 3,
     if not wrong:
         wrong.append("No major problem found in the headline numbers — "
                      "no sharp drop and no material data issue. Watch "
-                     "margin and the weakest segment in the charts.")
+                     "the weakest segment in the charts.")
     return {"wrong": list(dict.fromkeys(wrong))[:6], "future": future,
             "actions": list(dict.fromkeys(actions))[:6],
             "key": insights(df)}
@@ -1044,6 +1261,15 @@ def qa_examples(df: pd.DataFrame) -> list[str]:
             if c not in prof.id_cols and 1 < df[c].nunique() <= 50]
     cats.sort(key=category_priority)
     examples = []
+    if call_center_metrics(df).get("ok"):
+        examples.extend([
+            "what is the answer rate?",
+            "what is the abandonment rate?",
+            "what is the service level?",
+            "average answer speed",
+            "average talk duration",
+            "average waiting time"])
+        return examples[:6]
     if cats:
         main = cats[0]
         examples.append(f"which {main.lower()} has the highest {label} and why?")

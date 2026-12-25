@@ -84,6 +84,7 @@ def contrast_ratio(color_a: str, color_b: str) -> float:
 
 
 def is_readable(font_color: str, bg: str, minimum: float = 3.0) -> bool:
+    """Whether text/background contrast clears the chosen minimum."""
     return contrast_ratio(font_color, bg) >= minimum
 
 
@@ -95,7 +96,122 @@ def readable_foreground(background: str, preferred: str | None = None) -> str:
 
 
 def clamp_text_size(size: int) -> int:
+    """Keep user text size inside the supported readable range."""
     return max(MIN_TEXT_SIZE, min(MAX_TEXT_SIZE, int(size)))
+
+
+# Responsive layout, appended to every theme's CSS. Streamlit's
+# st.columns() keeps columns side-by-side and simply squeezes them
+# on a phone, so KPI cards, chart pairs and control rows become
+# unreadable slivers. Below 640px every column row stacks into one
+# full-width column (KPIs one per row, charts one per row, upload
+# controls full width); 641-900px (tablet portrait) gets two per
+# row. Tables scroll sideways inside their own box instead of
+# pushing the page wide, and inputs use 16px text so iOS Safari
+# does not auto-zoom on focus. Plain string (no theme values) so
+# the braces need no f-string escaping.
+_MOBILE_CSS = """
+/* ---- Responsive: never let content push the page sideways ---- */
+html, body { max-width: 100%; overflow-x: hidden; }
+*, *::before, *::after { box-sizing: border-box; }
+[data-testid="stMainBlockContainer"], .block-container {
+    max-width: 100%; }
+.stApp img, .stApp video, .stApp canvas {
+    max-width: 100% !important; height: auto; }
+[data-testid="stPlotlyChart"], .js-plotly-plot, .plot-container,
+[data-testid="stVegaLiteChart"], [data-testid="stArrowVegaLiteChart"] {
+    max-width: 100% !important; }
+[data-testid="stDataFrame"], [data-testid="stTable"] {
+    max-width: 100%; overflow-x: auto;
+    -webkit-overflow-scrolling: touch; }
+[data-testid="stTable"] table { width: max-content; min-width: 100%; }
+.stApp pre, .stApp code { max-width: 100%; overflow-x: auto; }
+[data-testid="stMarkdownContainer"] { overflow-wrap: break-word; }
+
+/* ---- Tablet portrait: two columns per row, not four slivers ---- */
+@media (min-width: 641px) and (max-width: 900px) {
+    [data-testid="stHorizontalBlock"] {
+        flex-wrap: wrap !important; row-gap: 0.75rem; }
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+    [data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+        flex: 1 1 calc(50% - 0.5rem) !important;
+        min-width: calc(50% - 0.5rem) !important; }
+}
+
+/* ---- Phone: single column everywhere ---- */
+@media (max-width: 640px) {
+    [data-testid="stMainBlockContainer"], .block-container {
+        padding: 1rem 0.75rem 2.5rem !important; }
+    .stApp h1 { font-size: 1.85rem !important; line-height: 1.15 !important;
+        overflow-wrap: break-word; }
+    .stApp h2 { font-size: 1.45rem !important; line-height: 1.2 !important; }
+    .stApp h3 { font-size: 1.2rem !important; line-height: 1.25 !important; }
+    .stApp p, .stApp li { line-height: 1.55; }
+    /* KPI cards, chart pairs, forecast metrics, button rows:
+       one full-width column, stacked top to bottom. */
+    [data-testid="stHorizontalBlock"] {
+        flex-direction: column !important; gap: 0.75rem !important; }
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+    [data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+        width: 100% !important; flex: 1 1 auto !important;
+        min-width: 0 !important; }
+    [data-testid="stMetric"] { min-height: 0; padding: 14px 16px; }
+    [data-testid="stMetricValue"], [data-testid="stMetricValue"] > div,
+    [data-testid="stMetricValue"] p {
+        font-size: clamp(1.55rem, 8vw, 2rem) !important; }
+    /* Full-width, thumb-sized buttons (Submit, downloads, nav). */
+    .stButton, .stDownloadButton,
+    [data-testid="stFormSubmitButton"] { width: 100%; }
+    .stButton > button, .stDownloadButton > button,
+    [data-testid="stFormSubmitButton"] > button,
+    button[kind="primary"], button[kind="secondary"] {
+        width: 100% !important; min-height: 48px; height: auto;
+        white-space: normal; padding: 0.7rem 1rem; }
+    /* Upload dropzone: stack label + Browse button, both tappable. */
+    [data-testid="stFileUploader"] { width: 100%; }
+    [data-testid="stFileUploaderDropzone"] {
+        flex-direction: column !important; align-items: stretch !important;
+        gap: 0.6rem; padding: 1rem; text-align: center; }
+    [data-testid="stFileUploaderDropzone"] button {
+        width: 100% !important; min-height: 48px; }
+    [data-testid="stFileUploaderDropzone"] small,
+    [data-testid="stFileUploaderDropzoneInstructions"] {
+        white-space: normal !important; overflow-wrap: break-word; }
+    /* 16px form text stops iOS Safari zooming in on focus. */
+    .stApp input, .stApp textarea, .stApp select,
+    div[data-baseweb="select"] input, div[data-baseweb="input"] input {
+        font-size: 16px !important; }
+    [data-testid="stSelectbox"], [data-testid="stMultiSelect"],
+    [data-testid="stTextInput"], [data-testid="stTextArea"],
+    [data-testid="stNumberInput"], [data-testid="stDateInput"] {
+        width: 100% !important; }
+    /* Sidebar must not cover the whole phone screen. */
+    [data-testid="stSidebar"] {
+        min-width: min(85vw, 300px) !important;
+        max-width: 85vw !important; }
+    [data-testid="stSidebar"] > div:first-child {
+        width: min(85vw, 300px) !important; }
+    /* Tables: readable cells, sideways scroll inside the box. */
+    [data-testid="stDataFrame"], [data-testid="stTable"] {
+        font-size: 0.875rem; }
+    [data-testid="stTable"] th, [data-testid="stTable"] td {
+        padding: 0.45rem 0.6rem !important; white-space: nowrap; }
+    /* Chart toolbar icons crowd a phone chart; hide them. */
+    .modebar { display: none !important; }
+    /* Tabs scroll sideways instead of squashing labels. */
+    [data-testid="stTabs"] [role="tablist"] {
+        flex-wrap: nowrap !important; overflow-x: auto;
+        -webkit-overflow-scrolling: touch; }
+    [data-testid="stTabs"] [role="tab"] { flex: 0 0 auto !important; }
+    [data-testid="stExpander"] summary { padding: 0.7rem 0.8rem; }
+    [data-testid="stAlert"] { padding: 0.8rem; }
+}
+@media (max-width: 380px) {
+    [data-testid="stMainBlockContainer"], .block-container {
+        padding-left: 0.6rem !important; padding-right: 0.6rem !important; }
+    .stApp h1 { font-size: 1.65rem !important; }
+}
+"""
 
 
 def build_css(theme_name: str, font_name: str, font_color: str, text_size: int) -> str:
@@ -360,6 +476,7 @@ div[data-baseweb="calendar"] * {{ color: {font_color} !important; }}
     background-color: {theme['surface']} !important;
     color: {font_color} !important; border-radius: 8px;
     border: 1px solid {theme['accent']}; z-index: 1000001; }}
+{_MOBILE_CSS}
 </style>
 """
 
