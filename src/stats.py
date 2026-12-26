@@ -14,7 +14,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from src.analyzer import pretty_label
+from src.analyzer import format_number, pretty_label
 
 # Two-sided 95% t critical values by degrees of freedom (df>120 -> 1.96).
 _T95 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447,
@@ -104,7 +104,7 @@ def group_difference(df: pd.DataFrame, measure: str, group_col: str,
     significant = p_value < 0.05
     verdict = (
         f"Average {pretty_label(measure)} by {pretty_label(group_col)}: "
-        f"{group_a} averages {ma:,.2f} vs {group_b} {mb:,.2f} "
+        f"{group_a} averages {format_number(ma, 2)} vs {group_b} {format_number(mb, 2)} "
         f"(difference {diff:+,.2f}, 95% CI "
         f"{diff - crit * se:+,.2f} to {diff + crit * se:+,.2f}). "
         + ("Statistically significant" if significant

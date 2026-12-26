@@ -29,8 +29,11 @@ import zipfile
 
 import pandas as pd
 
-from src.analyzer import measure_kind, pretty_label, profile
-from src.powerbi import MAX_PACK_ROWS, _dax_name
+from src.analyzer import profile
+from src.powerbi import (MAX_PACK_ROWS, powerbi_measures,
+                         primary_category_column,
+                         primary_measure_labels,
+                         slicer_category_column)
 
 _PLATFORM_SCHEMA = ("https://developer.microsoft.com/json-schemas/"
                     "fabric/gitIntegration/platformProperties/2.0.0/"
@@ -83,24 +86,24 @@ def semantic_model_tmdl(df: pd.DataFrame) -> tuple[str, str]:
     for col in df.columns:
         dtype = _tmdl_type(df[col], col in prof.date_cols)
         lines += [f"\tcolumn {_quote_tmdl(col)}",
-                  f"\t\tdataType: {dtype}",
-                  f"\t\tsourceColumn: {col}", ""]
-    lines.append("\tmeasure Records = COUNTROWS('Data')")
-    for col in prof.numeric_cols[:15]:
-        kind = measure_kind(df, col)
-        name = _dax_name(col)
-        if kind == "flow":
-            expr = f"SUM('Data'[{col}])"
-            label = f"Total {name}"
-        elif kind == "cumulative" and prof.date_cols:
-            d = prof.date_cols[0]
-            expr = (f"CALCULATE(SUM('Data'[{col}]), FILTER('Data', "
-                    f"'Data'[{d}] = MAX('Data'[{d}])))")
-            label = f"Latest {name}"
-        else:
-            expr = f"AVERAGE('Data'[{col}])"
-            label = f"Average {name}"
-        lines.append(f"\tmeasure {_quote_tmdl(label)} = {expr}")
+                  f"\t\tdataType: {dtype}"]
+        if col in prof.date_cols:
+            lines.append("\t\tformatString: yyyy-mm-dd")
+        if col not in prof.numeric_cols:
+            # Categories/dates/IDs must not be implicitly summed
+            # when dragged into a visual; measures carry aggregation.
+            lines.append("\t\tsummarizeBy: none")
+        lines += [f"\t\tsourceColumn: {_quote_tmdl(col)}", ""]
+    # Measures in stakeholder-relevance order with format strings:
+    # currency (only when the file states one), percent fractions
+    # as 0.0%, units from the column name.  The DAX itself carries
+    # the semantics (weighted call rates, latest close, ...).
+    lines += ["\tmeasure Records = COUNTROWS('Data')",
+              "\t\tformatString: #,##0"]
+    for spec in powerbi_measures(df):
+        lines.append(f"\tmeasure {_quote_tmdl(spec['label'])} = "
+                     f"{spec['expression']}")
+        lines.append(f"\t\tformatString: {spec['format_string']}")
     lines += [
         "",
         "\tpartition Data = m",
@@ -152,30 +155,50 @@ def _column_ref(column: str) -> dict:
 
 
 def report_files(df: pd.DataFrame, name: str) -> dict:
-    """PBIR report definition: one page, KPI cards + breakdown chart."""
+    """PBIR report definition: one 1280x720 page.
+
+    Cards, bar and line all use the primary (most relevant) measure
+    — sales, not quantity; latest close, not average open; the call
+    funnel, not a rate average.  The bar category is a meaningful
+    low-cardinality column (category/region/symbol...), never a
+    high-cardinality person column such as customer_name, and a
+    slicer is added only when a safe low-cardinality category
+    exists.  Every visual fits inside the page.
+    """
     prof = profile(df)
-    measures = ["Records"]
-    for col in prof.numeric_cols[:3]:
-        kind = measure_kind(df, col)
-        prefix = {"flow": "Total", "cumulative": "Latest"}.get(
-            kind, "Average")
-        measures.append(f"{prefix} {_dax_name(col)}")
+    primary = primary_measure_labels(df, 4)
+    # Call-funnel files: Incoming/Answered/Abandoned/Answer Rate are
+    # the cards; a Records card would just repeat the row count.
+    call_funnel = primary[:1] == ["Total Incoming Calls"]
+    cards = primary[:4] if call_funnel else \
+        (["Records"] + primary[:3])[:4]
+    bar_cat = primary_category_column(df)
+    slicer_cat = slicer_category_column(df, exclude=bar_cat)
     visuals = {}
-    for i, measure in enumerate(measures[:4]):
-        v = _visual("card", 20 + i * 300, 20, 280, 140,
+    # With a slicer the four cards narrow so the slicer tile fits
+    # on the same top row; without one cards keep full width.
+    card_w = 220 if slicer_cat else 280
+    card_step = 240 if slicer_cat else 300
+    for i, measure in enumerate(cards):
+        v = _visual("card", 20 + i * card_step, 20, card_w, 140,
                     {"Values": _measure_ref(measure)})
         visuals[v["name"]] = v
-    cats = [c for c in prof.categorical_cols
-            if c not in prof.id_cols][:1]
-    if cats and len(measures) > 1:
-        v = _visual("barChart", 20, 190, 700, 420,
-                    {"Category": _column_ref(cats[0]),
-                     "Y": _measure_ref(measures[1])})
+    if slicer_cat:
+        v = _visual("slicer", 980, 20, 280, 140,
+                    {"Values": _column_ref(slicer_cat)})
         visuals[v["name"]] = v
-    if prof.date_cols and len(measures) > 1:
-        v = _visual("lineChart", 740, 190, 700, 420,
+    if primary and bar_cat:
+        v = _visual("barChart", 20, 190, 610, 460,
+                    {"Category": _column_ref(bar_cat),
+                     "Y": _measure_ref(primary[0])})
+        visuals[v["name"]] = v
+    if primary and prof.date_cols:
+        # No bar category: the trend takes the full width instead
+        # of leaving half the page empty.
+        x, w = (650, 610) if bar_cat else (20, 1240)
+        v = _visual("lineChart", x, 190, w, 460,
                     {"Category": _column_ref(prof.date_cols[0]),
-                     "Y": _measure_ref(measures[1])})
+                     "Y": _measure_ref(primary[0])})
         visuals[v["name"]] = v
     page_id = uuid.uuid4().hex[:20]
     files = {
@@ -250,7 +273,12 @@ def build_pbip_zip(df: pd.DataFrame, name: str = "AIDataAnalyst") -> bytes:
    support enabled: File > Options > Preview features > Power BI
    Project (.pbip) save option).
 3. Refresh if prompted — data is embedded in the semantic model.
-4. Edit visuals/measures, then Save As `.pbix` or Publish.
+4. The Dashboard page opens with KPI cards for the primary
+   measures, a bar chart of the primary measure by the main
+   low-cardinality category, a line chart over time and a slicer
+   when a safe category exists. Measures carry format strings
+   (currency only when your file states one, percent, units).
+5. Edit visuals/measures, then Save As `.pbix` or Publish.
 
 **Privacy:** the semantic model embeds the cleaned data rows. Share
 only with people allowed to see that data.

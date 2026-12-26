@@ -77,13 +77,15 @@ def apply_overrides(df: pd.DataFrame, overrides: dict | None):
         elif role in ("identifier", "category"):
             out[col] = out[col].astype(str)
         elif role == "date":
-            out[col] = pd.to_datetime(out[col], errors="coerce",
-                                      dayfirst=True)
+            # Reuse the main parser: ISO stays ISO (dayfirst swapped
+            # 2024-01-05 to May), slash dates are day-first.
+            from src.analyzer import parse_dates
+            out[col] = parse_dates(out[col])
         elif role.startswith("measure_"):
-            out[col] = pd.to_numeric(
-                out[col].astype(str).str.replace(r"[^0-9.\-]", "",
-                                                  regex=True),
-                errors="coerce")
+            # Reuse the main parser: (1,200) is -1200, 1e5 is 100000,
+            # 1.5 lakh is 150000 — regex stripping corrupted all three.
+            from src.analyzer import parse_numeric_value
+            out[col] = out[col].apply(parse_numeric_value).astype(float)
     return out, overrides
 
 

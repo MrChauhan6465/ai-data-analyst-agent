@@ -264,7 +264,11 @@ def _reasons_and_steps(kpi_col, prev_month, cur_month, prev_value, cur_value,
             f"Biggest contributor is {dim} = '{seg}': it alone explains "
             f"{top['contribution_points']:+.2f} of the {change:+.1f} points "
             f"({top.get('share_of_drop_pct')}% of the drop).")
-        if top["kpi_prev"] is not None and top["kpi_cur"] is not None:
+        # New/gone segments carry NaN (not None) after the DataFrame
+        # round-trip; formatting NaN/None crashed HTML export on
+        # generic survey-like data where a segment appears one month.
+        if pd.notna(top["kpi_prev"]) and pd.notna(top["kpi_cur"]) \
+                and pd.notna(top["kpi_change_points"]):
             reasons.append(
                 f"Inside '{seg}', the KPI fell {top['kpi_prev']:.1f}% → {top['kpi_cur']:.1f}% "
                 f"({top['kpi_change_points']:+.1f} points) on {top['rows_cur']:,} rows this month "
@@ -292,7 +296,7 @@ def _reasons_and_steps(kpi_col, prev_month, cur_month, prev_value, cur_value,
             f"2) Fix the top error tag first: update the checklist/SOP for '{seg}' and brief everyone who touches it; "
             "add a second-person check only for this segment until it recovers.",
             f"3) Daily sample audit of '{seg}' (e.g. 20 cases/day) with same-day feedback, instead of waiting for month-end.",
-            f"4) Set a weekly alert: if '{seg}' KPI is below {top['kpi_prev']:.0f}% (last month's level) "
+            f"4) Set a weekly alert: if '{seg}' KPI is below {(top['kpi_prev'] if pd.notna(top['kpi_prev']) else prev_value):.0f}% (last month's level) "
             "for 2 weeks in a row, escalate to the team lead with this breakdown table.",
             "5) Re-run this RCA next month: success = overall KPI back near "
             f"{prev_value:.1f}% and '{seg}' contribution near 0 points.",

@@ -34,7 +34,8 @@ import re
 import numpy as np
 import pandas as pd
 
-from src.analyzer import (default_aggregation, is_cohort_date,
+from src.analyzer import (default_aggregation, format_number, is_audit_date, is_cohort_date,
+                          is_money_rate_column,
                           measure_kind, period_coverage,
                           monthly_measure_series, pick_measure, profile, _entity_col)
 
@@ -131,15 +132,30 @@ def measure_bounds(df: pd.DataFrame, measure: str | None,
         return (None, None)
     if not len(values):
         return (None, None)
+    finite = values[np.isfinite(values)]
+    if not len(finite):
+        return (None, None)
+    values = finite
     lower = 0.0 if float(np.min(values)) >= 0 else None
     upper = None
     name = str(measure or "").lower()
+    vmax = float(np.max(values))
     if set(np.unique(values)) <= {0.0, 1.0}:
         upper = 1.0
-    elif any(h in name for h in ("percent", "pct", "%", "margin",
-                                 "discount", "rate")) \
-            and float(np.max(values)) <= 100:
-        upper = 100.0
+    elif not is_money_rate_column(measure or "") and any(
+            h in name for h in ("percent", "percentage", "pct", "%",
+                                "margin", "discount", "rate", "ratio",
+                                "humidity", "occupancy", "cloud",
+                                "utilization", "efficiency", "retention",
+                                "conversion", "attendance")):
+        # Stored scale decides the cap: 0-1 fractions cap at 1,
+        # percent points cap at 100. Capping a fraction at 100
+        # predicted conversion_rate 1.12 = 112%.
+        upper = 1.0 if vmax <= 1 else 100.0 if vmax <= 100 else None
+    elif any(h in name for h in ("gpa", "cgpa")) and vmax <= 10:
+        upper = 4.0 if vmax <= 4 else 10.0
+    elif any(h in name for h in ("rating", "satisfaction")) and vmax <= 5:
+        upper = 5.0
     return (lower, upper)
 
 
@@ -479,7 +495,7 @@ def _clip_cumulative(table, df, measure, hist):
     if "upper" in out.columns and "predicted" in out.columns:
         out["upper"] = np.maximum(out["upper"], out["predicted"])
     return out, (f" Cumulative level: forecast is floored at the "
-                 f"latest actual level ({floor:,.0f}) because a "
+                 f"latest actual level ({format_number(floor)}) because a "
                  "running total cannot fall; new events per month "
                  "are the flow measure, not this total.")
 
@@ -617,6 +633,13 @@ def forecast(df: pd.DataFrame, horizon: int = 3, measure: str | None = None,
             reason = ("No date column and no numeric measure found, so "
                       "forecasting is not possible on this file.")
         return {**base, "ok": False, "reason": reason}
+    if is_audit_date(prof.date_cols[0]):
+        return {**base, "ok": False,
+                "reason": f"'{prof.date_cols[0]}' is an audit timestamp "
+                          "(last update), not an event date — "
+                          "forecasting by update month would invent "
+                          "a time series. Join/load an event-dated "
+                          "table such as payment or rental."}
     if is_cohort_date(prof.date_cols[0]):
         return {**base, "ok": False,
                 "reason": f"'{prof.date_cols[0]}' is a cohort date "
@@ -651,7 +674,39 @@ def forecast(df: pd.DataFrame, horizon: int = 3, measure: str | None = None,
             + ", ".join(f"{k}={v}" for k, v in driver_overrides.items())
             + ".")
     values = hist["value"].to_numpy(dtype=float)
+    if not np.isfinite(values).all():
+        return {**base, "ok": False,
+                "reason": f"Forecast refused for {measure}: history "
+                          "contains missing/infinite month values, so "
+                          "no honest trend can be fitted. Fix or "
+                          "exclude those rows first.",
+                "forecast": None}
     months = pd.DatetimeIndex(hist["month"])
+    # Calendar span is not history when most months are zero-filled
+    # gaps (Sakila payments: May-Aug 2005, five zero months, then a
+    # partial Feb 2006). Five active months cannot support a trend,
+    # and a long zero gap makes backtest MAPE meaningless/100%.
+    if aggregation == "sum":
+        _active = int((values != 0).sum())
+        _zero_run = _run = 0
+        for _v in values:
+            _run = _run + 1 if _v == 0 else 0
+            _zero_run = max(_zero_run, _run)
+        if _active < 6 or _zero_run >= 3:
+            return {**base, "ok": False, "refused_gap": True,
+                    "reason": (
+                        f"Forecast refused for {measure}: only "
+                        f"{_active} active month(s) with non-zero "
+                        f"values across {len(hist)} calendar months"
+                        + (f", including a {_zero_run}-month zero gap"
+                           if _zero_run >= 3 else "")
+                        + ". Need at least 6 active months without a "
+                          "long zero gap for an honest forecast; "
+                          "zero-filled missing months are not a trend."),
+                    "backtest": {"mape_pct": None, "months_tested": 0},
+                    "forecast": None,
+                    "limits": "No forecast numbers are claimed from "
+                              "sparse/gapped history." + scenario_note}
     # Seasonal level measures (weather etc.) with one full year: same
     # calendar month last year is more credible than a flat ML line.
     if (12 <= len(hist) < 24 and aggregation == "mean" and measure
@@ -779,12 +834,12 @@ def forecast(df: pd.DataFrame, horizon: int = 3, measure: str | None = None,
         backtest = {"mae": round(mae),
                     "mape_pct": (round(mape, 1) if mape == mape else None),
                     "months_tested": 3}
-        if mape == mape and mape > MAX_TRUSTED_MAPE_PCT:
+        if mape == mape and mape >= MAX_TRUSTED_MAPE_PCT:
             return {**base, "ok": False, "refused_mape": True,
                     "reason":
                     f"Forecast refused for {measure}: the trend model "
                     f"missed the last 3 months by MAPE {mape:.1f}% "
-                    f"(> {MAX_TRUSTED_MAPE_PCT:.0f}%), so its future "
+                    f"(>= {MAX_TRUSTED_MAPE_PCT:.0f}%), so its future "
                     "numbers cannot be trusted for planning. Use the "
                     "latest level and recent trend, and re-check when "
                     "more stable months arrive.",

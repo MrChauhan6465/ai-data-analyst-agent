@@ -35,8 +35,14 @@ DEFAULT_TIMEOUT_S = 30
 _FORBIDDEN = {
     "insert", "update", "delete", "drop", "alter", "create", "truncate",
     "grant", "revoke", "copy", "call", "exec", "execute", "merge",
-    "replace", "vacuum", "attach", "detach", "pragma", "outfile",
+    "vacuum", "attach", "detach", "pragma", "outfile",
     "dumpfile", "load_file", "pg_sleep", "sleep", "benchmark",
+    # Server-side file/network/config functions: a read-only
+    # transaction does not stop these on a powerful account.
+    "pg_read_file", "pg_read_binary_file", "pg_ls_dir", "lo_export",
+    "lo_import", "dblink", "dblink_exec", "set_config",
+    "pg_terminate_backend", "pg_cancel_backend", "load_extension",
+    "readfile", "writefile", "zeroblob", "randomblob",
     "into",  # SELECT ... INTO writes; plain INTO has no read-only use
 }
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_ ]{0,127}$")
@@ -63,23 +69,66 @@ def clamp_limit(limit) -> int:
     return max(1, min(limit, HARD_ROW_LIMIT))
 
 
+def _mask_sql(text: str) -> str:
+    """Blank string literals, quoted identifiers and comments.
+
+    Validation must see keywords/structure only: 'a/*b*/c', 'a--b',
+    'a;b' and LIKE '%update%' are data, not syntax. The ORIGINAL
+    text is what runs; the mask is only for checking.
+    """
+    out, i, n = [], 0, len(text)
+    while i < n:
+        ch = text[i]
+        two = text[i:i + 2]
+        if two == "--" and (i + 2 >= n or text[i + 2] in " \t\r\n"):
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append(" " * (j - i)); i = j
+        elif two == "/*":
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append(" " * (j - i)); i = j
+        elif ch in ("'", '"', "`"):
+            quote, j = ch, i + 1
+            while j < n:
+                if text[j] == quote:
+                    if j + 1 < n and text[j + 1] == quote:
+                        j += 2; continue
+                    j += 1; break
+                if ch == "'" and text[j] == "\\":
+                    j += 2; continue
+                j += 1
+            out.append(" " * (j - i)); i = j
+        elif ch == "[":
+            j = text.find("]", i + 1)
+            j = n if j < 0 else j + 1
+            out.append(" " * (j - i)); i = j
+        else:
+            out.append(ch); i += 1
+    return "".join(out)
+
+
 def validate_select(sql: str) -> str:
     """Return the cleaned single SELECT/WITH statement or raise."""
     if not sql or not str(sql).strip():
         raise DatabaseError_("Write a SELECT query first.")
     text = str(sql).strip()
-    # Strip comments so keywords cannot hide inside them (and a comment
-    # cannot smuggle a second statement past the semicolon check).
-    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
-    text = re.sub(r"--[^\n]*", " ", text)
-    text = text.strip().rstrip(";").strip()
-    if ";" in text:
+    masked = _mask_sql(text)
+    # One trailing semicolon is fine; any other is a second statement.
+    core = masked.rstrip()
+    if core.endswith(";"):
+        cut = len(core) - 1
+        text, masked = text[:cut].rstrip(), masked[:cut]
+    if ";" in masked:
         raise DatabaseError_("Only one statement is allowed.")
-    words = re.findall(r"[A-Za-z_]+", text.lower())
+    words = re.findall(r"[A-Za-z_][A-Za-z0-9_]*", masked.lower())
     if not words or words[0] not in ("select", "with"):
         raise DatabaseError_("Only SELECT queries are allowed "
                              "(read-only connection).")
     bad = sorted(set(words) & _FORBIDDEN)
+    if re.search(r"\block\s+in\s+share\s+mode\b", masked.lower()) or \
+            re.search(r"\bfor\s+update\b", masked.lower()):
+        bad.append("locking clause")
     if bad:
         raise DatabaseError_(
             f"Blocked keyword(s) for a read-only query: {', '.join(bad)}.")
@@ -92,17 +141,21 @@ def _limited(sql: str, limit: int) -> str:
 
 
 def quote_ident(name: str, dialect: str = "sqlite") -> str:
-    if not _IDENT_RE.match(str(name)):
+    # Any real table name (2024 sales-orders, café, sales$) is safe
+    # once quoted with the quote character escaped by doubling.
+    name = str(name)
+    if not name or len(name) > 255 or any(
+            ch in name for ch in ";\x00\n\r"):
         raise DatabaseError_(f"Unsafe table name: {name!r}")
     q = "`" if dialect == "mysql" else '"'
-    return f"{q}{name}{q}"
+    return f"{q}{name.replace(q, q + q)}{q}"
 
 
 def check_host_allowed(host: str) -> None:
     """Block private-network targets on public deployments (SSRF)."""
     if os.environ.get("ALLOW_PRIVATE_DB_HOSTS") == "1":
         return
-    host = str(host or "").strip()
+    host = str(host or "").strip().strip("[]")
     if not host:
         raise DatabaseError_("Database host is required.")
     try:
@@ -124,7 +177,23 @@ def _frame(cursor, limit: int, label: str) -> QueryResult:
     rows = cursor.fetchmany(limit + 1)
     cols = [d[0] for d in cursor.description or []]
     truncated = len(rows) > limit
-    df = pd.DataFrame(rows[:limit], columns=cols)
+    # Row cap does not bound memory: one huge cell (zeroblob/repeat)
+    # can exhaust RAM. Cap cell size and make blobs display-safe.
+    clean_rows = []
+    for row in rows[:limit]:
+        clean = []
+        for value in row:
+            if isinstance(value, (bytes, bytearray, memoryview)):
+                raw = bytes(value)
+                clean.append(f"<binary {len(raw)} bytes>" if len(raw) > 64
+                             else raw.hex())
+            elif isinstance(value, str) and len(value) > 1_000_000:
+                clean.append(value[:1_000_000] + "…[truncated]")
+                truncated = True
+            else:
+                clean.append(value)
+        clean_rows.append(clean)
+    df = pd.DataFrame(clean_rows, columns=cols)
     return QueryResult(df=df, truncated=truncated, row_limit=limit,
                        source_label=label)
 
@@ -161,7 +230,8 @@ def sqlite_tables(data: bytes) -> list[str]:
 
 
 def sqlite_query(data: bytes, sql: str, limit=DEFAULT_ROW_LIMIT,
-                 timeout_s: int = DEFAULT_TIMEOUT_S) -> QueryResult:
+                 timeout_s: int = DEFAULT_TIMEOUT_S,
+                 source_label: str = "SQLite (uploaded file)") -> QueryResult:
     limit = clamp_limit(limit)
     clean_sql = validate_select(sql)
     conn = _sqlite_conn(data)
@@ -170,7 +240,7 @@ def sqlite_query(data: bytes, sql: str, limit=DEFAULT_ROW_LIMIT,
         lambda: 1 if time.monotonic() > deadline else 0, 10_000)
     try:
         cur = conn.execute(_limited(clean_sql, limit))
-        return _frame(cur, limit, "SQLite (uploaded file)")
+        return _frame(cur, limit, source_label)
     except DatabaseError_:
         raise
     except Exception as exc:
@@ -229,8 +299,14 @@ def _connect(dialect: str, host: str, port: int, database: str,
 
 def server_tables(dialect, host, port, database, user, password,
                   timeout_s: int = DEFAULT_TIMEOUT_S) -> list[str]:
-    conn = _connect(dialect, host, port, database, user, password,
-                    timeout_s)
+    try:
+        conn = _connect(dialect, host, port, database, user, password,
+                        timeout_s)
+    except DatabaseError_:
+        raise
+    except Exception:
+        raise DatabaseError_("Could not connect. Check host, port, "
+                             "database, user and read-only permissions.")
     try:
         with conn.cursor() as cur:
             if dialect == "postgresql":
@@ -257,8 +333,14 @@ def server_query(dialect, host, port, database, user, password, sql,
                  timeout_s: int = DEFAULT_TIMEOUT_S) -> QueryResult:
     limit = clamp_limit(limit)
     clean_sql = validate_select(sql)
-    conn = _connect(dialect, host, port, database, user, password,
-                    timeout_s)
+    try:
+        conn = _connect(dialect, host, port, database, user, password,
+                        timeout_s)
+    except DatabaseError_:
+        raise
+    except Exception:
+        raise DatabaseError_("Could not connect. Check host, port, "
+                             "database, user and read-only permissions.")
     try:
         with conn.cursor() as cur:
             cur.execute(_limited(clean_sql, limit))
@@ -280,7 +362,7 @@ def server_query(dialect, host, port, database, user, password, sql,
 def table_select_sql(table: str, dialect: str = "sqlite") -> str:
     """SELECT * for a picked table, identifier-validated per part."""
     parts = str(table).split(".")
-    if len(parts) > 2:
+    if len(parts) > 3:
         raise DatabaseError_(f"Unsafe table name: {table!r}")
     quoted = ".".join(quote_ident(p, dialect) for p in parts)
     return f"SELECT * FROM {quoted}"

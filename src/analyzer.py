@@ -17,8 +17,13 @@ def is_id_like(column: str) -> bool:
     These are labels, not measures: never sum/average them, never use
     them as ML drivers/anomaly features, and never headline them.
     """
-    name = re.sub(r"[^a-z0-9]+", " ", str(column).lower()).strip()
+    # Duplicate join columns arrive as film_id:1 / customer_id:2;
+    # the suffix is a join artifact, the base is still an identifier.
+    base = re.sub(r"[:#]\d+$", "", str(column).strip())
+    name = re.sub(r"[^a-z0-9]+", " ", base.lower()).strip()
     return (name in {"id", "postal code", "zip code", "zip", "pin code",
+                     "sku", "barcode", "isbn", "month", "day", "hour",
+                     "quarter", "week",
                      "pincode", "year", "phone", "mobile", "email",
                      "email address", "url", "website",
                      # Row-number columns exported by Excel/pandas are
@@ -29,8 +34,28 @@ def is_id_like(column: str) -> bool:
                      "sr number", "serial number", "serial no",
                      "row number", "row no", "row id"}
             or name.endswith(" email")
-            or name.endswith(" id") or name.endswith(" code")
-            and any(w in name for w in ("postal", "zip", "pin")))
+            or name.endswith(" id") or name.endswith(" year")
+            or name.endswith((" number", " code"))
+            or name in {"phone number", "account number"})
+
+
+def is_year_column(column: str | None) -> bool:
+    """release_year / birth_year: a year label, not an event date."""
+    name = re.sub(r"[^a-z0-9]+", " ", str(column or "").lower()).strip()
+    return name == "year" or name.endswith(" year")
+
+
+def is_money_rate_column(column: str | None) -> bool:
+    """rental_rate / hire_rate: money charged, not a percentage.
+
+    Bare "rate" is ambiguous: answer/conversion/interest rates are
+    percentages, while a rental/hire/room rate is a price level.
+    """
+    name = re.sub(r"[^a-z0-9]+", " ", str(column or "").lower()).strip()
+    tokens = set(name.split())
+    return "rate" in tokens and bool(tokens & {
+        "rental", "hire", "room", "daily", "hourly", "weekly",
+        "monthly", "nightly", "lease", "freight", "shipping"})
 
 
 def is_row_index_column(df: pd.DataFrame, column: str) -> bool:
@@ -253,7 +278,7 @@ _LEVEL_TOKENS_ALL = {
     "price", "open", "high", "low", "close", "temperature", "temp",
     "humidity", "pressure", "aqi", "wind", "reading", "battery",
     "rating", "satisfaction", "score", "age", "index", "marks",
-    "experience", "duration", "weight", "height", "salary", "wage",
+    "experience", "duration", "stay", "weight", "height", "salary", "wage",
     "attendance", "rainfall", "precipitation", "ease", "nps",
     "latitude", "longitude", "lat", "lng", "lon",
     # Call-center / ops levels: averaged (weighted by call volume
@@ -261,9 +286,13 @@ _LEVEL_TOKENS_ALL = {
     "aht", "handle", "handling", "talk", "wait", "waiting", "hold",
     "elapsed", "turnaround", "csat", "fcr", "occupancy", "abandon",
     "response", "resolution", "speed",
+    "gpa", "cgpa", "tenure", "demand", "load", "voltage", "frequency",
+    "dew", "visibility", "cloud", "beta", "apr", "yield", "distance",
+    "delay", "reorder", "population",
 }
-_RATE_TOKENS = {"percent", "pct", "rate", "ratio", "margin", "discount",
-                "positivity", "share", "proportion"}
+_RATE_TOKENS = {"percent", "percentage", "pct", "rate", "ratio", "margin", "discount",
+                "positivity", "share", "proportion", "utilization",
+                "efficiency", "retention", "conversion", "attrition"}
 
 
 def measure_kind(df: pd.DataFrame, column: str | None) -> str:
@@ -284,10 +313,25 @@ def measure_kind(df: pd.DataFrame, column: str | None) -> str:
         return "id"
     if is_geo_column(column):
         return "geo"
-    if is_binary_measure(df, column):
-        return "binary"
     name = _norm_name(column)
     tokens = set(name.split())
+    # Snapshot/stock measures: value AT a date per entity. Summing
+    # across dates double-counts the same people/beds/users in every
+    # domain (headcount, occupied beds, backlog, enrolled students).
+    if tokens & {"headcount", "subscribers", "followers", "backlog",
+                 "outstanding", "enrolled"} or name in {
+            "active users", "total users", "patient count", "bed count",
+            "available beds", "occupied beds", "pending cases",
+            "open cases", "student count", "stock level",
+            "closing stock", "opening stock", "current stock",
+            "inventory level", "market cap", "market capitalization",
+            "employee count", "population"}:
+        return "cumulative"
+    # Per-unit / average-named measures are levels, never summed.
+    if tokens & {"avg", "average"} or " per " in f" {name} " or \
+            name.startswith(("unit price", "unit cost")) or \
+            "reorder point" in name:
+        return "level"
     if tokens & _CUMULATIVE_TOKENS:
         return "cumulative"
     if name.startswith("total ") and tokens & {
@@ -296,6 +340,8 @@ def measure_kind(df: pd.DataFrame, column: str | None) -> str:
         return "cumulative"
     if name in {"close", "adj close", "closing price", "last price"}:
         return "level"
+    if is_money_rate_column(column):
+        return "level"  # rental_rate is a price, averaged not %
     # Count columns are flows even when the outcome word is also an
     # ops level ("Abandoned Calls" is a count to total, while
     # "Abandonment Rate" below is a rate to average).
@@ -310,6 +356,16 @@ def measure_kind(df: pd.DataFrame, column: str | None) -> str:
         return "rate"
     if tokens & _LEVEL_TOKENS_ALL:
         return "level"
+    # Binary shape alone does not make a flow count a flag:
+    # sales/quantity/admissions of 0/1 are counts to total. Only
+    # flag-like names (is_*, *_flag, passed/converted/churned) or
+    # rate-like names become binary rates.
+    if is_binary_measure(df, column):
+        if tokens & {"sales", "quantity", "qty", "units", "admissions",
+                     "tickets", "orders", "calls", "generated",
+                     "revenue", "amount", "count", "visits", "sessions"}:
+            return "flow"
+        return "binary"
     # Likert-style small integer scales (satisfaction 1-5, NPS 0-10)
     vals = pd.to_numeric(df[column], errors="coerce").dropna()
     if len(vals) and tokens & {"satisfaction", "ease", "rating", "nps",
@@ -495,6 +551,8 @@ def is_percent_measure(df: pd.DataFrame, column: str | None) -> bool:
     if not column or column not in df.columns:
         return False
     name = _norm_name(column)
+    if is_money_rate_column(column):
+        return False
     return ("%" in str(column) or measure_kind(df, column) == "rate"
             or "service level" in name
             or bool(set(name.split()) & {"sla", "fcr", "occupancy",
@@ -790,6 +848,10 @@ def format_number(value, decimals: int | None = None) -> str:
         number = float(value)
     except (TypeError, ValueError):
         return str(value)
+    if number != number:
+        return "—"
+    if number in (float("inf"), float("-inf")):
+        return "∞" if number > 0 else "-∞"
     if decimals is None:
         decimals = 0 if abs(number) >= 100 or number == int(number) else 2
     text = f"{number:,.{decimals}f}"
@@ -873,14 +935,18 @@ def _looks_like_date(series: pd.Series, column: str | None = None) -> bool:
     # Excel time cells as 1899-12-30, which invented a fake date axis.
     if column is not None and _duration_name(column):
         return False
+    if column is not None and is_year_column(column):
+        return False  # 2006 is a release-year label, not 2006-01-01
     if _time_only_share(series) >= 0.8:
         return False
     if pd.api.types.is_datetime64_any_dtype(series):
         return True
     if not (series.dtype == object or pd.api.types.is_string_dtype(series)):
         return False
-    sample = series.dropna().astype(str).head(20)
+    sample = series.dropna().astype(str).str.strip().head(20)
     if sample.empty:
+        return False
+    if sample.str.fullmatch(r"(?:19|20)\d{2}").mean() >= 0.8:
         return False
     parsed = pd.to_datetime(sample, errors="coerce", format="mixed")
     return parsed.notna().mean() >= 0.8
@@ -910,8 +976,10 @@ def dataset_fingerprint(df: pd.DataFrame):
         numeric = df.select_dtypes(include="number")
         fingerprint = tuple(round(float(numeric[c].sum()), 3)
                             for c in numeric.columns)
-        sample = df.head(50).astype(str).values.tobytes()
-        tail = df.tail(50).astype(str).values.tobytes()
+        # astype(str).values.tobytes() hashes object POINTERS, so the
+        # cache never hit. Hash the actual text content instead.
+        sample = "\x1f".join(df.head(50).astype(str).values.ravel()).encode()
+        tail = "\x1f".join(df.tail(50).astype(str).values.ravel()).encode()
     except Exception:
         return None
     import hashlib
@@ -964,6 +1032,17 @@ def _profile_uncached(df: pd.DataFrame) -> Profile:
             text.append(col)
         else:
             categorical.append(col)
+    # Event dates drive trends/forecasts; audit timestamps
+    # (last_update) must not win merely by column order.
+    def _date_rank(col):
+        name = _norm_name(col)
+        if any(h in name for h in ("last update", "updated", "modified",
+                                   "resolved", "closed", "completed")):
+            return 2
+        if any(h in name for h in ("join", "birth", "signup", "sign up")):
+            return 1
+        return 0
+    dates.sort(key=_date_rank)
     return Profile(
         rows=len(df),
         columns=list(df.columns),
@@ -1052,7 +1131,7 @@ def parse_numeric_value(value):
         return float("nan")
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return float(value)
-    text = str(value).strip()
+    text = str(value).strip().replace("−", "-").replace("–", "-")
     if not text or text.lower() in JUNK_CATEGORY_VALUES:
         return float("nan")
     if text.lower() in _WORD_NUMBERS:
@@ -1060,6 +1139,11 @@ def parse_numeric_value(value):
     negative = text.startswith("(") and text.endswith(")")
     if negative:
         text = text[1:-1].strip()
+    # ₹(500) / $(500): currency outside accounting parentheses.
+    m_neg = re.match(r"^(?:₹|\$|€|£|rs\.?|inr|usd|eur|gbp)\s*\((.+)\)$",
+                     text, flags=re.I)
+    if m_neg:
+        negative, text = True, m_neg.group(1).strip()
     multiplier = 1.0
     lowered = text.lower()
     for pattern, mult in _UNIT_MULTIPLIERS:
@@ -1071,7 +1155,14 @@ def parse_numeric_value(value):
     text = _UNIT_SUFFIX.sub("", text)
     text = re.sub(r"^(?:₹|\$|€|£|rs\.?|inr|usd|eur|gbp)\s*", "",
                   text, flags=re.I)
-    text = text.replace(",", "").replace(" ", "")
+    # European decimal comma: 1200,50 / 1.200,50 (comma decimal with
+    # 1-2 trailing digits and no other comma group) vs 1,200 thousands.
+    if re.fullmatch(r"-?\d{1,3}(\.\d{3})*,\d{1,2}", text) or \
+            re.fullmatch(r"-?\d+,\d{1,2}", text):
+        text = text.replace(".", "").replace(",", ".")
+    else:
+        text = text.replace(",", "")
+    text = text.replace(" ", "")
     try:
         number = float(text) * multiplier
     except ValueError:
@@ -1219,7 +1310,11 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
                 present = vals.dropna()
                 if len(present) and present.abs().max() > 1 \
                         and (present.abs() <= 1).any():
-                    vals = vals.where(vals.abs() > 1, vals * 100)
+                    # "0.5%" is genuinely 0.5 percent points; only a
+                    # bare 0.15 (no % sign) is a fraction to rescale.
+                    signed = out[col].astype(str).str.contains("%")
+                    vals = vals.where(
+                        (vals.abs() > 1) | signed, vals * 100)
             out[col] = vals
         else:
             out[col] = _canonical_categories(out[col])
@@ -1273,8 +1368,14 @@ def primary_category(df: pd.DataFrame, prof: Profile | None = None,
 _MEASURE_HINTS = ["new cases", "daily cases", "cases", "sales",
                   "revenue", "turnover", "amount", "profit", "fees",
                   "fee", "close", "generated", "consumption",
-                  "temperature", "satisfaction", "rating", "salary",
-                  "payroll", "cost", "footfall", "reading", "aqi",
+                  "temperature",
+                  # Money before satisfaction/rating: a hospital file
+                  # headlines treatment cost / billing and an HR file
+                  # headlines salary, not the 1-5 score beside them.
+                  "salary", "payroll", "billing", "cost", "charge",
+                  "spend", "expense", "income",
+                  "satisfaction", "rating",
+                  "footfall", "reading", "aqi",
                   "rainfall", "incoming calls", "offered calls",
                   "calls handled", "calls answered",
                   "total calls", "call volume", "duration",
@@ -1532,8 +1633,10 @@ def kpis(df: pd.DataFrame) -> dict:
     prof = profile(df)
     result: dict = {"rows": len(df), "columns": len(df.columns)}
     _order_id = next((c for c in prof.id_cols if "order" in c.lower()), None)
-    result["orders"] = (int(df[_order_id].nunique(dropna=True))
-                        if _order_id else len(df))
+    # "orders"/AOV only when the file really is orders; an HR file's
+    # rows are not orders and headcount has no order value.
+    if _order_id:
+        result["orders"] = int(df[_order_id].nunique(dropna=True))
     measure = pick_measure(df, prof)
     if measure:
         kind = measure_kind(df, measure)
@@ -1545,8 +1648,9 @@ def kpis(df: pd.DataFrame) -> dict:
         if kind == "flow":
             total = float(df[measure].sum())
             result[f"total_{measure}"] = round(total, 2)
-            result["average_order_value"] = round(
-                total / max(result["orders"], 1), 2)
+            if _order_id:
+                result["average_order_value"] = round(
+                    total / max(result["orders"], 1), 2)
         else:
             entity = _entity_col(df, prof)
             latest = latest_value(df, measure, entity=entity)
@@ -1585,6 +1689,12 @@ def kpis(df: pd.DataFrame) -> dict:
 _COHORT_DATE_TOKENS = {"open", "opened", "opening", "joining", "joined",
                        "birth", "dob", "registration", "registered",
                        "hire", "hired"}
+
+
+def is_audit_date(column: str) -> bool:
+    """last_update/modified stamps are audit metadata, not events."""
+    name = _norm_name(column)
+    return any(h in name for h in ("last update", "updated", "modified"))
 
 
 def is_cohort_date(column: str) -> bool:
@@ -1676,9 +1786,15 @@ def trend_data(df: pd.DataFrame, measure: str | None = None, freq: str = "ME") -
     if not prof.date_cols:
         return pd.DataFrame()
     measure = measure or pick_measure(df, prof)
+    if is_audit_date(prof.date_cols[0]):
+        return pd.DataFrame()
     if measure and is_cohort_date(prof.date_cols[0]):
         return pd.DataFrame()
     if not measure:
+        if any(h in prof.date_cols[0].lower()
+               for h in ("last_update", "last update", "updated",
+                         "modified")):
+            return pd.DataFrame()  # audit stamp is not event volume
         work = df.copy()
         work[prof.date_cols[0]] = pd.to_datetime(
             work[prof.date_cols[0]], errors="coerce")
@@ -1813,13 +1929,18 @@ def category_data(df: pd.DataFrame, category: str | None = None,
             work[prof.date_cols[0]] = pd.to_datetime(
                 work[prof.date_cols[0]], errors="coerce")
             work = work.sort_values(prof.date_cols[0])
+        # Undated rows sort last in pandas and would win "latest";
+        # a NaT row has no known recency, so it cannot be latest.
+        if prof.date_cols:
+            work = work[work[prof.date_cols[0]].notna()]
         series = work.groupby(category)[measure].last()
     elif agg == "ratio" and denominator:
         num = work.groupby(category)[measure].sum()
         den = work.groupby(category)[denominator].sum()
         series = (num / den.replace(0, pd.NA) * 100).dropna()
     else:
-        series = work.groupby(category)[measure].sum()
+        # All-NaN group is unknown, not a genuine zero.
+        series = work.groupby(category)[measure].sum(min_count=1)
     series = series.sort_values(ascending=False)
     if order:
         # Consistent category order across related charts (e.g. Category
@@ -1828,9 +1949,18 @@ def category_data(df: pd.DataFrame, category: str | None = None,
         series = series.reindex(sorted(
             series.index, key=lambda v: rank.get(str(v), len(rank))))
     if include_other and len(series) > top_n and agg in ("sum", "count"):
-        other = float(series.iloc[top_n:].sum())
-        series = pd.concat([series.head(top_n),
-                            pd.Series({"Other": other})])
+        head, tail = series.head(top_n), series.iloc[top_n:]
+        other = float(tail.sum())
+        # A real category literally named "Other" must merge with the
+        # folded tail, not appear as two identical slices/bars.
+        if "Other" in head.index:
+            head = head.copy()
+            head.loc["Other"] = float(head.loc["Other"]) + other
+            series = head
+        elif "Other" in tail.index:
+            series = pd.concat([head, pd.Series({"Other": other})])
+        else:
+            series = pd.concat([head, pd.Series({"Other": other})])
         series.index.name = category
     else:
         series = series.head(top_n)

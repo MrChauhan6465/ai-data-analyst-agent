@@ -14,7 +14,8 @@ def test_definitions_title_neutral_and_insights_capped():
     src=open(APP).read()
     assert 'Definitions — row grain, formulas and units' in src
     assert 'weighted discount")' not in src
-    assert '_clean_lines[:4]' in src and 'st.container(border=True)' in src
+    # Wrong/actions capped at 4; Future insights uncapped (round 4).
+    assert '_clean_lines[:_cap]' in src and 'st.container(border=True)' in src
 
 def test_weather_monthly_partial_flag_short_and_marked():
     from src.dashboard import dashboard_plan

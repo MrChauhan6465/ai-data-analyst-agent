@@ -434,7 +434,12 @@ def validate_data(df: pd.DataFrame) -> dict:
                 if outliers else
                 "Type fix will be applied + logged" if type_issues else
                 "No action needed"})
-    table = pd.DataFrame(rows)
+    table = pd.DataFrame(rows, columns=[
+        "column", "type", "inferred_type", "current_dtype",
+        "date_format", "missing", "missing_pct", "sentinel_labels",
+        "unique_values", "type_issues", "outliers_iqr",
+        "invalid_values", "issues", "recommended_missing",
+        "recommendation_reason", "suggested_action"])
     dq = data_quality(df)
     duplicates = int(df.duplicated().sum())
     summary = (

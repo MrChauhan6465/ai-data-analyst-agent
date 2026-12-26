@@ -21,7 +21,8 @@ from src.analyzer import (category_data, category_priority, currency_info,
                           default_aggregation, entity_trend_data,
                           format_compact, format_number, growth_summary,
                           insights, is_binary_measure, is_id_like,
-                          latest_value, measure_kind, period_coverage,
+                          latest_value, measure_kind, measure_unit,
+                          period_coverage,
                           call_center_metrics, is_percent_measure,
                           percent_scale,
                           pick_measure, plural_label, pretty_label, profile,
@@ -54,6 +55,343 @@ def purpose_for(column: str) -> str:
     if any(h in name for h in _SHARE_HINTS):
         return "share"
     return "ranking"
+
+
+# ------------------------------------------------------- KPI specs
+# The HTML export must recompute the SAME stakeholder KPIs on the
+# filtered rows. Shipping only formatted dashboard_kpis() strings
+# forced the export to reinvent KPIs in JS, which is how weather lost
+# its °C, hospital/HR showed only the 1-5 score, stocks averaged close
+# across symbols and call-center showed only incoming calls. So the
+# selection lives here once, as serialisable specs the export
+# evaluates per filter change; dashboard_kpis() keeps its formatted
+# cards for Streamlit/report.
+_MONEY_TOKENS = {"sales", "profit", "revenue", "amount", "price",
+                 "salary", "payroll", "cost", "fees", "fee", "billing",
+                 "charge", "charges", "spend", "expense", "expenses",
+                 "income", "close", "open", "high", "low", "balance",
+                 "turnover"}
+_PHYSICAL_TOKENS = {"temperature", "rainfall", "precipitation",
+                    "humidity", "wind", "pressure", "speed"}
+_PAREN_UNITS = {"seconds", "second", "minutes", "minute", "hours",
+                "hour", "days", "day", "km", "kg", "litres", "liters"}
+
+
+def _tokens_of(col) -> set:
+    return set(str(col or "").lower().replace("_", " ")
+               .replace("(", " ").replace(")", " ").split())
+
+
+def _is_money_col(col) -> bool:
+    return bool(_tokens_of(col) & _MONEY_TOKENS)
+
+
+def _kpi_base_label(col) -> str:
+    """Pretty label without the unit (the value carries the unit)."""
+    label = pretty_label(col)
+    unit = measure_unit(col)
+    if unit and label.endswith(f" ({unit})"):
+        label = label[: -len(unit) - 3]
+    for paren in ("(AVG)", "(avg)", "(Average)"):
+        label = label.replace(f" {paren}", "")
+    for unit in _PAREN_UNITS:
+        label = label.replace(f" ({unit})", "")
+    return label.strip()
+
+
+def _kpi_unit(df, col) -> str:
+    unit = measure_unit(col)
+    if unit and unit != "%":
+        return unit
+    for token in _tokens_of(col):
+        if token in _PAREN_UNITS and f"({token})" in str(col).lower():
+            return token
+    return ""
+
+
+def _make_spec(df, label, op, col=None, **extra) -> dict:
+    percent = bool(extra.pop("percent", False)) or (
+        col is not None and op in ("mean", "median")
+        and is_percent_measure(df, col))
+    spec = {"label": label, "op": op, "col": col,
+            "format": "percent" if percent else "number",
+            "unit": "" if percent else _kpi_unit(df, col),
+            # Currency symbol only when the file states it.
+            "currency": (currency_symbol(df)
+                         if col is not None and _is_money_col(col)
+                         and not percent else ""),
+            "money": bool(col is not None and _is_money_col(col)
+                          and not percent),
+            "scale": (percent_scale(df, col)
+                      if percent and col is not None else 1.0)}
+    if (col is not None and not spec["unit"] and not percent
+            and _tokens_of(col) & _PHYSICAL_TOKENS):
+        spec["unitNote"] = "unit not stated in file"
+    spec.update(extra)
+    return spec
+
+
+def _secondary_priority(df, col, primary=None) -> int:
+    """Stakeholder order for secondary KPI measures (lower first)."""
+    tokens = _tokens_of(col)
+    kind = measure_kind(df, col)
+    if "profit" in tokens:
+        return 0
+    if kind == "binary" or tokens & {"attrition", "churn",
+                                      "recovered", "passed"}:
+        return 1  # recovered / passed / attrition outcome rate
+    if _is_money_col(col):
+        # A second money total beside a money headline (treatment
+        # cost next to billing) must not crowd out stay/satisfaction.
+        return 5 if primary and _is_money_col(primary) else 2
+    if tokens & {"stay", "duration", "handle", "handling", "wait",
+                 "waiting", "response", "resolution", "turnaround",
+                 "aht", "talk"}:
+        return 3
+    if tokens & {"satisfaction", "rating", "csat", "nps", "ease"}:
+        return 4
+    if kind == "rate" or tokens & {"attendance", "sla", "fcr",
+                                   "occupancy", "conversion"}:
+        return 6
+    if tokens & {"quantity", "qty", "units", "volume", "footfall"}:
+        return 7
+    if kind == "flow":
+        return 8
+    if tokens & {"age", "experience", "tenure"}:
+        return 10
+    if kind == "cumulative":
+        return 11
+    return 9  # other levels: humidity/rainfall/wind/pressure/aqi...
+
+
+def ranked_secondary_cols(df, prof, primary=None) -> list[str]:
+    """Numeric columns worth a KPI card, best first.
+
+    Excludes IDs/geo, discount (its own weighted card), OHLC
+    open/high/low beside close, and constant columns (a card that
+    can never move under filters is filler).
+    """
+    has_close = any(str(c).lower() in ("close", "adj close")
+                    for c in prof.numeric_cols)
+    cols = []
+    for col in prof.numeric_cols:
+        if col == primary or "discount" in str(col).lower():
+            continue
+        if measure_kind(df, col) in ("id", "geo"):
+            continue
+        if has_close and str(col).lower() in ("open", "high", "low"):
+            continue
+        if df[col].nunique(dropna=True) <= 1:
+            continue
+        cols.append(col)
+    return sorted(cols, key=lambda c: (
+        _secondary_priority(df, c, primary),
+        prof.numeric_cols.index(c)))
+
+
+def _measure_spec(df, col, primary=None) -> dict | None:
+    """Kind-correct KPI spec for one measure column."""
+    kind = measure_kind(df, col)
+    label = _kpi_base_label(col)
+    if kind == "flow":
+        return _make_spec(df, f"Total {label}", "sum", col)
+    if kind == "binary":
+        return _make_spec(df, f"{label} rate", "mean", col,
+                          percent=True, scale=100.0)
+    if kind == "cumulative":
+        return _make_spec(df, f"Latest {label}",
+                          "latest_per_entity_sum", col,
+                          entityCol=_entity_col(df, profile(df)))
+    weight = weight_column_for(df, col)
+    if weight:
+        return _make_spec(df, f"Weighted avg {label}", "mean", col,
+                          weightCol=weight)
+    if kind == "rate" and (_tokens_of(col) & {"attrition", "churn",
+                                              "retention",
+                                              "conversion"}
+                           or label.lower().endswith("rate")):
+        # Attrition (0/1) is a rate %, not an "average attrition".
+        rate_label = label if label.lower().endswith("rate") \
+            else f"{label} rate"
+        return _make_spec(df, rate_label, "mean", col, percent=True,
+                          scale=percent_scale(df, col))
+    return _make_spec(df, f"Average {label}", "mean", col)
+
+
+def dashboard_kpi_specs(df: pd.DataFrame) -> list[dict]:
+    """Filter-recomputable KPI cards for the HTML export.
+
+    Same stakeholder selection as dashboard_kpis(), expressed as
+    ops (sum/mean/rate/ratio/distinct/latest-per-entity...) so a
+    filter change recomputes domain-correct cards instead of a
+    naive Records + average-of-measure + top-share row.
+    """
+    prof = profile(df)
+    measure = pick_measure(df, prof)
+    order_id = next((c for c in prof.id_cols if "order" in c.lower()),
+                    None)
+    date_col = prof.date_cols[0] if prof.date_cols else None
+
+    ops = call_center_metrics(df)
+    if ops.get("ok"):
+        specs = []
+        for label, key in (("Incoming Calls", "incoming"),
+                           ("Answered Calls", "answered"),
+                           ("Abandoned Calls", "abandoned")):
+            col = ops.get(key + "_col")
+            if col:
+                specs.append(_make_spec(df, label, "sum", col,
+                                        exactValue=True))
+            elif ops.get(key) is not None:
+                # Stage derived from the other two counts.
+                others = [ops[k + "_col"] for k in
+                          ("incoming", "answered", "abandoned")
+                          if k != key and ops.get(k + "_col")]
+                op = ("sum_cols" if key == "incoming"
+                      else "diff_cols")
+                specs.append(_make_spec(df, label, op, None,
+                                        cols=others,
+                                        exactValue=True))
+        if ops.get("incoming_col") or ops.get("answered_col"):
+            for label, num in (("Answer Rate", "answered"),
+                               ("Abandonment Rate", "abandoned")):
+                if ops.get(num + "_col") and ops.get("incoming_col"):
+                    specs.append(_make_spec(
+                        df, label, "ratio", ops[num + "_col"],
+                        percent=True, scale=100.0,
+                        denominatorCol=ops["incoming_col"]))
+        if ops.get("service_level_col"):
+            col = ops["service_level_col"]
+            specs.append(_make_spec(
+                df, "Service Level", "mean", col, percent=True,
+                scale=percent_scale(df, col),
+                weightCol=ops.get("service_level_weight")))
+        for key in ("answer_speed", "talk_duration", "waiting_time",
+                    "handle_time"):
+            col = ops.get(key + "_col")
+            if col and len(specs) < 8:
+                specs.append(_make_spec(
+                    df, f"Weighted avg {_kpi_base_label(col)}",
+                    "mean", col, weightCol=ops.get(key + "_weight")))
+        return specs[:8]
+
+    specs = [_make_spec(df, "Orders" if order_id else "Records",
+                        "distinct" if order_id else "count_rows",
+                        order_id)]
+
+    # Stocks: distinct symbols + latest close PER symbol. Averaging
+    # close across symbols is a number no stakeholder can act on.
+    entity = _entity_col(df, prof)
+    close_col = next((c for c in prof.numeric_cols
+                      if str(c).lower() in ("close", "adj close",
+                                            "closing price")), None)
+    if close_col and entity and _tokens_of(entity) & {"symbol",
+                                                       "ticker"}:
+        symbols = sorted(str(v) for v in
+                         df[entity].dropna().unique())
+        specs.append(_make_spec(
+            df, f"Distinct {_kpi_base_label(entity)}s"
+            if not _kpi_base_label(entity).endswith("s")
+            else f"Distinct {_kpi_base_label(entity)}",
+            "distinct", entity))
+        if 1 < len(symbols) <= 4:
+            for symbol in symbols:
+                specs.append(_make_spec(
+                    df, f"Latest {_kpi_base_label(close_col)} — {symbol}",
+                    "latest_for_entity", close_col,
+                    entityCol=entity, entityValue=symbol,
+                    dateCol=date_col))
+        else:
+            specs.append(_make_spec(
+                df, f"Latest {_kpi_base_label(close_col)} per "
+                    f"{_kpi_base_label(entity)}",
+                "latest_per_entity_list", close_col,
+                entityCol=entity, dateCol=date_col))
+        for col in ranked_secondary_cols(df, prof, close_col):
+            if len(specs) >= 6:
+                break
+            spec = _measure_spec(df, col, close_col)
+            if spec:
+                specs.append(spec)
+        if len(specs) < 6 and date_col:
+            specs.append(_make_spec(df, "Trading days", "distinct",
+                                    date_col))
+        return specs[:6]
+
+    if measure:
+        kind = measure_kind(df, measure)
+        primary = _measure_spec(df, measure)
+        if primary:
+            specs.append(primary)
+        if kind == "binary":
+            specs.append(_make_spec(
+                df, f"{_kpi_base_label(measure)} failures",
+                "failures", measure))
+        elif kind == "flow":
+            profit = _find_numeric(prof, ["profit"])
+            if profit and profit != measure:
+                specs.append(_make_spec(
+                    df, f"Total {_kpi_base_label(profit)}", "sum",
+                    profit))
+                specs.append(_make_spec(
+                    df, "Profit margin", "ratio", profit,
+                    percent=True, scale=100.0,
+                    denominatorCol=measure))
+            specs.append(_make_spec(
+                df, "Avg order value" if order_id
+                else f"Average {_kpi_base_label(measure)}",
+                "mean_per_distinct" if order_id else "mean",
+                measure, entityCol=order_id,
+                detailMode="per_record"))
+            discount = _find_numeric(prof, ["discount"])
+            if discount:
+                price = next(
+                    (c for c in prof.numeric_cols
+                     if any(h in c.lower() for h in
+                            ("list price", "selling price",
+                             "sale price", "unit price", "price"))
+                     and "cost" not in c.lower()), None)
+                qty = _find_numeric(prof,
+                                    ["quantity", "qty", "units"])
+                specs.append(_make_spec(
+                    df, "Weighted avg discount" if price and qty
+                    else "Avg discount", "discount", discount,
+                    percent=True, scale=100.0,
+                    priceCol=price, qtyCol=qty))
+        elif kind in ("level", "rate") and _is_money_col(measure):
+            # Salary/price level: median beside mean (skew matters).
+            specs.append(_make_spec(
+                df, f"Median {_kpi_base_label(measure)}", "median",
+                measure, detailMode="median"))
+    else:
+        for col in prof.id_cols:
+            if len(specs) >= 6:
+                break
+            if df[col].nunique(dropna=True) > 1:
+                specs.append(_make_spec(
+                    df, f"Distinct {_kpi_base_label(col)}",
+                    "distinct", col))
+
+    seen_cols = {s.get("col") for s in specs}
+    for col in ranked_secondary_cols(df, prof, measure):
+        if len(specs) >= 6:
+            break
+        if col in seen_cols:
+            continue
+        spec = _measure_spec(df, col, measure)
+        if spec:
+            specs.append(spec)
+            seen_cols.add(col)
+    if len(specs) < 6:
+        priority = next((c for c in prof.categorical_cols
+                         if "priority" in c.lower()), None)
+        if priority:
+            specs.append(_make_spec(
+                df, "High priority share", "category_share", priority,
+                percent=True, scale=100.0,
+                values=["high", "urgent", "critical", "p1",
+                        "highest"]))
+    return specs[:6]
 
 
 def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
@@ -106,8 +444,19 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
             if weight else
             f"Mean of {pretty_label(col)} over "
             f"{format_number(valid)} records with a value.")
+        if measure_kind(df, col) == "rate" and (
+                _tokens_of(col) & {"attrition", "churn", "retention",
+                                   "conversion"}
+                or label.lower().endswith("rate")):
+            rate_label = label if label.lower().endswith("rate") \
+                else f"{label} rate"
+            return card(rate_label, float(value), percent=True,
+                        help_text=help_text)
+        # Label carries the stated unit (Handle Time (minutes),
+        # Temperature (°C)); the HTML spec cards put it on the value.
         return card(("Weighted avg " if weight else "Average ") + label,
-                    float(value), percent=percent, help_text=help_text)
+                    float(value), percent=percent,
+                    help_text=help_text)
 
     def enrich(cards):
         """Fill thin KPI rows from whatever the data actually has.
@@ -122,12 +471,16 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
         """
         if len(cards) >= 6:
             return cards[:6]
-        labels = {c["label"].lower() for c in cards}
+        def _norm_label(text):
+            # "Avg Satisfaction" (domain KPI) and "Average Satisfaction"
+            # (generic enrich) are the same card in any domain.
+            return text.lower().replace("avg ", "average ", 1)
+        labels = {_norm_label(c["label"]) for c in cards}
         if measure and is_binary_measure(df, measure):
             vals = pd.to_numeric(df[measure], errors="coerce").dropna()
             failures = int((vals == 0).sum())
             label = f"{pretty_label(measure)} failures"
-            if label.lower() not in labels and len(vals):
+            if _norm_label(label) not in labels and len(vals):
                 cards.append(card(
                     label, failures,
                     help_text=(f"{format_number(failures)} of "
@@ -143,10 +496,32 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
                  and 1 < df[c].nunique(dropna=True) < len(df)), None)
             if entity:
                 label = f"Distinct {pretty_label(entity)}"
-                if label.lower() not in labels:
+                if _norm_label(label) not in labels:
                     cards.append(card(label,
                                       int(df[entity].nunique(dropna=True))))
-        if len(cards) < 6 and prof.date_cols:
+                    labels.add(_norm_label(label))
+        # Relationship/ID tables (film_actor, inventory): distinct
+        # entity counts are the honest KPIs when no measure exists.
+        if len(cards) < 6:
+            for col in prof.id_cols:
+                if len(cards) >= 6:
+                    break
+                distinct = int(df[col].nunique(dropna=True))
+                if distinct <= 1:
+                    continue
+                if distinct >= len(df) and prof.numeric_cols:
+                    continue
+                label = f"Distinct {pretty_label(col)}"
+                if _norm_label(label) not in labels:
+                    cards.append(card(
+                        label, distinct,
+                        help_text=(f"{format_number(distinct)} distinct "
+                                   f"{pretty_label(col)} values across "
+                                   f"{format_number(len(df))} rows.")))
+                    labels.add(_norm_label(label))
+        if len(cards) < 6 and prof.date_cols and not any(
+                h in prof.date_cols[0].lower()
+                for h in ("last_update", "last update", "updated")):
             dates = pd.to_datetime(df[prof.date_cols[0]],
                                    errors="coerce").dropna()
             if len(dates):
@@ -168,7 +543,7 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
                            "not directly comparable with the full "
                            "previous month; compare rates, or volume "
                            "per day." if partial else ""))
-                    if label.lower() not in labels:
+                    if _norm_label(label) not in labels:
                         cards.append(card(label, count,
                                           help_text=help_text))
         if len(cards) < 6:
@@ -178,9 +553,10 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
                 if any(h in col.lower() for h in
                        ("csat", "satisfaction", "resolution",
                         "response time", "handle time", "duration",
-                        "wait", "sla", "fcr", "rating")):
+                        "wait", "sla", "fcr", "rating", "rental",
+                        "replacement cost", "price", "length")):
                     _card = avg_card(col)
-                    if _card and _card["label"].lower() not in labels:
+                    if _card and _norm_label(_card["label"]) not in labels:
                         cards.append(_card)
         if len(cards) < 6:
             priority = next((c for c in prof.categorical_cols
@@ -208,7 +584,7 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
                 top = df[cats[0]].dropna().astype(str).value_counts()
                 if len(top):
                     label = f"Top {pretty_label(cats[0])} share"
-                    if label.lower() not in labels:
+                    if _norm_label(label) not in labels:
                         cards.append(card(
                             label, float(top.iloc[0] / top.sum() * 100),
                             percent=True,
@@ -233,9 +609,16 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
                 ops_cards.append(card(
                     label, _ops[key], exact_value=True,
                     help_text=(f"Exact total: {format_number(_ops[key])}. "
-                               "Incoming = Answered + Abandoned "
-                               f"({format_number(_ops['answered'])} + "
-                               f"{format_number(_ops['abandoned'])}).")))
+                               + ("Incoming = Answered + Abandoned "
+                                  f"({format_number(_ops['answered'])} + "
+                                  f"{format_number(_ops['abandoned'])})."
+                                  if not _ops.get("reconciliation_diff")
+                                  else "Reconciliation gap: Incoming "
+                                  f"{format_number(_ops['incoming'])} vs "
+                                  "Answered + Abandoned "
+                                  f"{format_number(_ops['answered'] + _ops['abandoned'])} "
+                                  f"(difference {format_number(_ops['reconciliation_diff'])}; "
+                                  "other outcomes/unclassified calls)."))))
         if _ops.get("answer_rate_pct") is not None:
             ops_cards.append(card(
                 "Answer Rate", _ops["answer_rate_pct"], percent=True,
@@ -272,7 +655,15 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
         _domain = domain_analysis(df)
     except Exception:
         _domain = {"ok": False}
+    _usable_domain_kpis = 0
     if _domain.get("ok") and _domain.get("kpis"):
+        _usable_domain_kpis = sum(
+            1 for _k, _v in _domain["kpis"].items()
+            if _v is not None and str(_k) not in (
+                "records", "respondents", "locations", "text_records",
+                "nps_scale", "hottest_at", "peak_date")
+            and not str(_k).endswith("_unit"))
+    if _usable_domain_kpis >= 3:
         _dkpis = _domain["kpis"]
         _unit_for = {
             "avg_temperature": _dkpis.get("temperature_unit", ""),
@@ -337,14 +728,18 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
             _avg = avg_card(measure)
             if _avg:
                 cards.append(_avg)
-        cards.append(card(f"Highest {pretty_label(measure)}",
-                          float(df[measure].max())))
-        cards.append(card(f"Lowest {pretty_label(measure)}",
-                          float(df[measure].min())))
-        # Other measures, kind-correct, up to six cards.
-        for col in prof.numeric_cols:
-            if len(cards) >= 6 or col == measure:
-                continue
+        if _kind in ("level", "rate") and _is_money_col(measure):
+            cards.append(card(
+                f"Median {_kpi_base_label(measure)}",
+                float(df[measure].median())))
+        # Secondary measures first (attrition/rating/attendance for
+        # HR, humidity/rainfall for weather): Highest/Lowest of the
+        # headline used to waste two of six slots before any other
+        # measure appeared. Range lives in the average card's help
+        # via enrich/definitions; extremes only fill leftover slots.
+        for col in ranked_secondary_cols(df, prof, measure):
+            if len(cards) >= 6:
+                break
             _k = measure_kind(df, col)
             if _k == "flow":
                 cards.append(card(f"Total {pretty_label(col)}",
@@ -364,6 +759,14 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
                 _avg = avg_card(col)
                 if _avg:
                     cards.append(_avg)
+        if len(cards) < 6:
+            cards.append(card(f"Highest {pretty_label(measure)}",
+                              float(df[measure].max()),
+                              unit=_kpi_unit(df, measure)))
+        if len(cards) < 6:
+            cards.append(card(f"Lowest {pretty_label(measure)}",
+                              float(df[measure].min()),
+                              unit=_kpi_unit(df, measure)))
         _sym = currency_symbol(df)
         if _sym:
             for _c in cards:
@@ -425,33 +828,30 @@ def dashboard_kpis(df: pd.DataFrame) -> list[dict]:
     if quantity and quantity != measure and len(cards) < 6:
         cards.append(card(f"Total {pretty_label(quantity)}",
                           float(df[quantity].sum())))
-    # Generic domains (HR/hospital/education): rate + level KPIs so
-    # cards are not just Records/Total/Average of one measure.
-    for col in prof.numeric_cols:
+    # Generic domains (hospital/education): ranked secondary
+    # measures (outcome rate, stay, satisfaction) so cards are not
+    # just Records/Total/Average of one measure.
+    _seen_labels = {c["label"].lower() for c in cards}
+    for col in ranked_secondary_cols(df, prof, measure):
         if len(cards) >= 6:
             break
-        if col == measure:
-            continue
-        vals = set(df[col].dropna().unique())
-        if vals and vals <= {0, 1}:
+        _k = measure_kind(df, col)
+        if _k == "flow":
+            _new = card(f"Total {pretty_label(col)}",
+                        float(df[col].sum()))
+        elif _k == "binary":
             _rate, _w = weighted_mean(df, col)
-            cards.append(card(f"{pretty_label(col)} rate",
-                              float(_rate * 100), percent=True,
-                              help_text=(f"Weighted by "
-                                         f"{pretty_label(_w)}."
-                                         if _w else None)))
-    for col in prof.numeric_cols:
-        if len(cards) >= 6:
-            break
-        if col == measure:
+            _new = card(f"{pretty_label(col)} rate",
+                        float(_rate * 100), percent=True,
+                        help_text=(f"Weighted by {pretty_label(_w)}."
+                                   if _w else None))
+        elif _k == "cumulative":
             continue
-        tokens = set(col.lower().replace("_", " ").split())
-        if tokens & {"rating", "score", "marks", "age", "satisfaction",
-                     "attendance", "temperature", "csat", "sla", "fcr",
-                     "duration", "handle", "aht"}:
-            _avg = avg_card(col)
-            if _avg:
-                cards.append(_avg)
+        else:
+            _new = avg_card(col)
+        if _new and _new["label"].lower() not in _seen_labels:
+            cards.append(_new)
+            _seen_labels.add(_new["label"].lower())
     _sym = currency_symbol(df)
     if _sym:
         for _c in cards:
@@ -544,6 +944,14 @@ def dashboard_charts(df: pd.DataFrame,
                         measure_kind(df, _new_measure)} \
                         == {"cumulative", "flow"}:
                     return
+        # Count/distribution/nunique values are record counts even
+        # when the measure is money or a percent: "Orders by
+        # Segment" is not ₹ and an Answer Rate distribution bar is
+        # records per band, not a percent.
+        _count_like = aggregation in ("count", "distribution",
+                                      "nunique")
+        if _count_like:
+            value_format = "number"
         seen.add(key)
         if y_values:
             data = data.copy()
@@ -595,13 +1003,28 @@ has_other=has_other,
                 or "balance" in str(chart_measure or measure).lower()
                 else "mean"),
             "currency_symbol": (currency_symbol(df)
-                                if value_format != "percent" and any(
+                                if not _count_like
+                                and value_format != "percent" and any(
                                     h in str(chart_measure or measure).lower()
                                     for h in ("sales", "profit", "price",
                                               "salary", "amount", "close",
                                               "revenue", "cost", "fees"))
                                 else ""),
-            "axis_label": (f"{pretty_label(chart_measure or measure)}"
+            "value_scale": (percent_scale(df, chart_measure or measure)
+                            if aggregation == "distribution" else 1.0),
+            "band_unit": (("%" if is_percent_measure(
+                               df, chart_measure or measure)
+                           else measure_unit(chart_measure or measure))
+                          if aggregation == "distribution" else ""),
+            "band_prefix": (currency_symbol(df)
+                            if aggregation == "distribution"
+                            and _is_money_col(chart_measure or measure)
+                            else ""),
+            "axis_label": ("Records" if aggregation in
+                           ("count", "distribution") else
+                           f"Distinct {pretty_label(chart_measure or measure)}"
+                           if aggregation == "nunique" else
+                           f"{pretty_label(chart_measure or measure)}"
                            + (" %" if value_format == "percent"
                               and "(%)" not in pretty_label(
                                   chart_measure or measure) else
@@ -657,7 +1080,8 @@ has_other=has_other,
 
     # Binary KPI (rca_correct/sla_met): rates, never summed counts.
     if measure and is_binary_measure(df, measure):
-        if prof.date_cols:
+        from src.analyzer import is_audit_date as _is_audit
+        if prof.date_cols and not _is_audit(prof.date_cols[0]):
             work = df.copy()
             work[prof.date_cols[0]] = pd.to_datetime(
                 work[prof.date_cols[0]], errors="coerce")
@@ -668,7 +1092,8 @@ has_other=has_other,
             trend[trend.columns[0]] = trend[trend.columns[0]].astype(str)
             _cov = period_coverage(df)
             _partial = _partial_short(_cov)
-            add(f"📈 Monthly {pretty_label(measure)} rate %", trend,
+            if len(trend) >= 2:
+                add(f"📈 Monthly {pretty_label(measure)} rate %", trend,
                 trend.columns[0], "trend", "trend",
                 "Rate over time — volume changes do not fake a rise.",
                 group_by="__month__", aggregation="mean",
@@ -676,7 +1101,15 @@ has_other=has_other,
                 subtitle=(f"Monthly {pretty_label(measure)} rate % · "
                           f"{len(trend)} months · rate over time, "
                           "volume does not fake a rise" + _partial))
-        for col in meaningful[:3]:
+        _binary_groups = [
+            c for c in meaningful
+            if df[c].nunique(dropna=True) < len(df)
+            and not any(h in c.lower() for h in
+                        ("first name", "last name", "username", "email"))][:3] + [
+            c for c in prof.id_cols
+            if 1 < df[c].nunique(dropna=True) <= MAX_GROUPS
+            and df[c].nunique(dropna=True) < len(df)]
+        for col in _binary_groups[:4]:
             data = (df.groupby(col)[measure].mean() * 100) \
                 .rename("value").reset_index() \
                 .sort_values("value", ascending=False)
@@ -684,16 +1117,28 @@ has_other=has_other,
                 data, col, "category", "ranking",
                 "Success rate per group, not summed 1s.",
                 group_by=col, aggregation="mean", value_format="percent")
-        if main:
+        if main and df[main].nunique(dropna=True) < len(df) and not any(
+                h in main.lower() for h in
+                ("first name", "last name", "username", "email")):
             breakdown(main, measure, agg="count", purpose="share",
                       icon="🧾", include_other=True,
                       title=f"🧾 Records by {pretty_label(main)}",
                       reason="Volume behind each rate.")
+        for col in prof.id_cols:
+            if 1 < df[col].nunique(dropna=True) <= MAX_GROUPS and \
+                    df[col].nunique(dropna=True) < len(df):
+                _data = (df.groupby(col).size().rename("value")
+                         .reset_index()
+                         .sort_values("value", ascending=False))
+                add(f"🧾 Records by {pretty_label(col)}", _data, col,
+                    "category", "share", "Volume behind each rate.",
+                    group_by=col, aggregation="count")
+                break
         return charts[:limit] if chart_count is not None else charts
 
     # 1) Trend (cohort dates get a count-by-cohort chart instead)
-    from src.analyzer import is_cohort_date
-    if prof.date_cols and is_cohort_date(prof.date_cols[0]):
+    from src.analyzer import is_audit_date, is_cohort_date
+    if prof.date_cols and is_cohort_date(prof.date_cols[0]) and not is_audit_date(prof.date_cols[0]):
         _work = df.copy()
         _work[prof.date_cols[0]] = pd.to_datetime(
             _work[prof.date_cols[0]], errors="coerce")
@@ -898,8 +1343,11 @@ has_other=has_other,
                 add(f"📊 {pretty_label(measure)} distribution", data,
                     "band", "category", "ranking",
                     "How values spread — bands, not totals.",
-                    chart_measure=measure, group_by="band",
-                    aggregation="count")
+                    chart_measure=measure,
+                    group_by="__distribution__",
+                    aggregation="distribution",
+                    subtitle=(f"Records per {pretty_label(measure)} "
+                              "band · distribution, not a total"))
         for col in meaningful + [c for c in categories
                                  if c not in meaningful]:
             if len(charts) >= 6:
@@ -988,10 +1436,72 @@ has_other=has_other,
                 "category", "ranking", "How values spread.",
                 chart_measure=_col, group_by="__distribution__",
                 aggregation="distribution",
-                value_format="percent" if _pct else "number",
+                # Bars are record counts; the band labels carry
+                # the percent scale via value_scale/band_unit.
+                value_format="number",
                 subtitle=(f"Records per {pretty_label(_col)} band · "
                           f"{len(_vals):,} records · distribution, "
                           "not a total or time trend"))
+    # Relationship/ID tables (inventory, film_actor): counts and
+    # distinct entities per ID are meaningful; a last_update trend
+    # is not. Add these whenever the dashboard would otherwise be thin.
+    if not measure:
+        _id_cols = [c for c in prof.id_cols
+                    if df[c].nunique(dropna=True) > 1]
+        for group_col in _id_cols:
+            if len(charts) >= 6:
+                break
+            if df[group_col].nunique(dropna=True) <= MAX_GROUPS and \
+                    df[group_col].nunique(dropna=True) < len(df):
+                _data = (df.groupby(group_col).size().rename("value")
+                         .reset_index()
+                         .sort_values("value", ascending=False))
+                add(f"🧾 Records by {pretty_label(group_col)}", _data,
+                    group_col, "category", "share",
+                    "Record volume per identifier.",
+                    chart_measure=None, group_by=group_col,
+                    aggregation="count",
+                    subtitle=(f"Rows per {pretty_label(group_col)} · "
+                              "relationship table, not a measure total"))
+        for group_col in sorted(
+                _id_cols, key=lambda c: df[c].nunique(dropna=True)):
+            if df[group_col].nunique(dropna=True) >= len(df):
+                continue  # unique key: distinct-per-row is always 1
+            for distinct_col in _id_cols:
+                if group_col == distinct_col or len(charts) >= 6:
+                    continue
+                _data = (df.groupby(group_col)[distinct_col].nunique()
+                         .rename("value").reset_index()
+                         .sort_values("value", ascending=False)
+                         .head(10))
+                if len(_data) < 2:
+                    continue
+                add(f"🔗 Distinct {pretty_label(distinct_col)} by "
+                    f"{pretty_label(group_col)}", _data, group_col,
+                    "category", "ranking",
+                    "Distinct linked entities per identifier.",
+                    chart_measure=distinct_col, group_by=group_col,
+                    aggregation="nunique",
+                    subtitle=(f"Distinct {pretty_label(distinct_col)} "
+                              f"values per {pretty_label(group_col)} · "
+                              "top 10 · IDs counted, never summed"))
+        for group_col in _id_cols:
+            if len(charts) >= 6:
+                break
+            if df[group_col].nunique(dropna=True) <= MAX_GROUPS:
+                continue
+            _data = (df.groupby(group_col).size().rename("value")
+                     .reset_index()
+                     .sort_values("value", ascending=False).head(10))
+            if len(_data) and int(_data["value"].max()) <= 1:
+                continue  # every ID appears once: no hub to rank
+            add(f"🧾 Top {pretty_label(group_col)} by records", _data,
+                group_col, "category", "ranking",
+                "Most-linked identifier values.",
+                chart_measure=None, group_by=group_col,
+                aggregation="count",
+                subtitle=(f"Rows per {pretty_label(group_col)} · "
+                          "top 10 relationship hubs"))
     # ---- Extras only when user asks for more than the auto set
     if chart_count is not None and chart_count > _AUTO_CHARTS:
         if main and quantity and quantity != measure:
@@ -1029,12 +1539,27 @@ def _partial_short(cov):
     return (" · ⚠️ " + "; ".join(parts) if parts else "")
 
 
+def thin_table_guidance(df: pd.DataFrame) -> str | None:
+    """Guidance for ID/relationship tables with no real measure."""
+    prof = profile(df)
+    if prof.numeric_cols or not prof.id_cols:
+        return None
+    ids = ", ".join(pretty_label(c) for c in prof.id_cols[:5])
+    return (f"This is a thin ID/relationship table ({ids}) with no "
+            "numeric measure, so KPIs/charts show row and distinct-ID "
+            "counts only. Join a related table on the shared ID "
+            "(for example film, payment or rental) to add measures, "
+            "categories and dates for a richer dashboard.")
+
+
 def dashboard_plan(df: pd.DataFrame,
                    chart_count: int | None = None) -> dict:
     """One-call dashboard plan: KPIs + charts + how the count was decided."""
     charts = dashboard_charts(df, chart_count=chart_count)
     auto_total = len(dashboard_charts(df))
+    guidance = thin_table_guidance(df)
     return {
+        "guidance": guidance,
         "definitions": data_definitions(df),
         "qa_examples": qa_examples(df),
         "kpis": dashboard_kpis(df),
@@ -1047,7 +1572,8 @@ def dashboard_plan(df: pd.DataFrame,
                     f"{chart_count})" if chart_count else
                     " based on the columns in your data")
                  + ". Each chart starts in its best-fit type — switch "
-                   "any chart to bar/pie/donut/line/area/table."),
+                   "any chart to bar/pie/donut/line/area/table."
+                 + (f" {guidance}" if guidance else "")),
     }
 
 
@@ -1134,6 +1660,12 @@ def _bullet_insights_uncached(df: pd.DataFrame, horizon: int = 3,
                 "No real date column: trend, forecast and month "
                 "comparison are disabled for this call-center file; "
                 "Index/row order is not time.")
+    _guidance = thin_table_guidance(df)
+    if _guidance:
+        wrong.append(_guidance)
+        actions.append(
+            "Join a related table on the shared ID before drawing "
+            "business conclusions from this relationship table alone.")
     recs = recommendations(df, horizon=horizon)
     rca = kpi_drop_rca(df)
     _rca_drop = bool(rca.get("ok") and rca.get("change_points", 0) < 0)
@@ -1209,15 +1741,14 @@ def _bullet_insights_uncached(df: pd.DataFrame, horizon: int = 3,
             f"{_fsym}{format_number(fc.get('total_lower'))}–"
             f"{_fsym}{format_number(fc.get('total_upper'))}).")
         _rows = list(fc["forecast"].itertuples())
-        for row in (_rows if len(_rows) <= 6 else _rows[:3]):
+        # Every forecast month belongs in Future insights: truncating
+        # to 3 when horizon > 6 hid months the user asked for.
+        for row in _rows:
             future.append(
                 f"{row.month}: {pretty_label(measure)} predicted "
                 f"~{_fsym}{format_number(row.predicted)} (plan range "
                 f"{_fsym}{format_number(row.lower)}–"
                 f"{_fsym}{format_number(row.upper)}).")
-        if len(_rows) > 6:
-            future.append("Full monthly breakdown is in the Future "
-                          "prediction table below.")
         if fc.get("aggregation_note"):
             future.append(fc["aggregation_note"])
         _eb = fc.get("entity_breakdown")

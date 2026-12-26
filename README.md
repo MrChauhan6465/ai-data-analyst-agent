@@ -11,7 +11,7 @@
 **Repository:** https://github.com/MrChauhan6465/ai-data-analyst-agent  
 **Built by:** [Vijaykumar Chauhan](https://www.linkedin.com/in/vijaykumarchauhan/) — Data Analyst & Data Science
 
-> **Verified proof:** 362 automated tests · 22/22 dataset/domain audit ·
+> **Verified proof:** 436 automated tests · 22/22 dataset/domain audit ·
 > exact call-center reconciliation (248,373 incoming = 221,234 answered
 > + 27,139 abandoned) · large-data benchmark in
 > `scripts/benchmark_large.py` · live demo verified end-to-end.

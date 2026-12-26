@@ -443,8 +443,9 @@ def _weather(df):
     if date and temps.notna().any():
         kpis["hottest_at"] = str(work.loc[temps.idxmax(), date])
     if humidity:
-        kpis["avg_humidity_pct"] = round(float(pd.to_numeric(
-            work[humidity], errors="coerce").mean()), 1)
+        _hum = pd.to_numeric(work[humidity], errors="coerce")
+        _scale = 100.0 if _hum.abs().max() <= 1 else 1.0
+        kpis["avg_humidity_pct"] = round(float(_hum.mean() * _scale), 1)
     if rainfall:
         rain = pd.to_numeric(work[rainfall], errors="coerce")
         kpis["avg_rainfall_per_record"] = round(float(rain.mean()), 3)
@@ -997,6 +998,20 @@ def domain_answer(question: str, df: pd.DataFrame):
     """
     q = str(question).lower()
     if not any(w in q for w in _DOMAIN_QUESTION_WORDS):
+        return None
+    # Specific aggregation/breakdown questions ("total rainfall",
+    # "rainfall by city", "maximum aqi", "which city is hottest")
+    # belong to generic Q&A, which computes that exact number.
+    # The domain summary must not hijack them with averages.
+    import re as _re
+    _domain_phrase = any(p in q for p in (
+        "latest close", "peak", "7-day", "7 day", "case fatality",
+        "fatality", "drawdown", "volatility", "cagr", "savings rate",
+        "error rate", "silent device", "sentiment", "nps",
+        "revenue per footfall", "invalid coordinate"))
+    if _re.search(r"\b(total|sum|by|maximum|minimum|max|min|which|"
+                  r"top|highest|lowest|average|avg|median)\b", q) and \
+            not _domain_phrase:
         return None
     result = domain_analysis(df)
     if not result.get("ok"):

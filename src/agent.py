@@ -21,7 +21,7 @@ from src.analyzer import (JUNK_CATEGORY_VALUES, category_data, currency_symbol,
                           pick_measure, growth_summary, pretty_label,
                           primary_category, profile, trend_data,
                           weighted_discount, weighted_mean, weight_column_for,
-                          call_center_metrics,
+                          call_center_metrics, is_money_rate_column,
                           _entity_col)
 from src.forecast import (forecast as _forecast, is_forecast_question,
                           parse_forecast_horizon,
@@ -35,6 +35,7 @@ AGG_WORDS = {
     "count": "count", "how many": "count", "number of": "count",
     "maximum": "max", "max": "max", "highest": "max",
     "minimum": "min", "min": "min", "lowest": "min",
+    "latest": "last", "current": "last", "as of": "last",
 }
 
 # Hindi / Hinglish -> English keyword normalization, so goals and
@@ -140,13 +141,16 @@ ENTITY_ALIASES = {
 MEASURE_ALIASES = {
     "salary": ["salary", "pay", "wage", "compensation"],
     "wages": ["wage", "salary", "pay"],
-    "revenue": ["revenue", "sales", "amount"],
-    "sales": ["sales", "revenue", "amount"],
+    "revenue": ["revenue", "sales"],
+    "sales": ["sales", "revenue"],
     "profit": ["profit"],
     "discount": ["discount"],
     "quantity": ["quantity", "qty", "units"],
     "units": ["units", "quantity", "qty"],
     "price": ["price"],
+    "amount": ["amount", "sales", "revenue"],
+    "rental rate": ["rental rate", "rental_rate"],
+    "replacement cost": ["replacement cost", "replacement_cost"],
     "cost": ["cost"],
     "expense": ["expense", "cost"],
     "expenses": ["expense", "cost"],
@@ -171,6 +175,7 @@ MEASURE_ALIASES = {
     "temperature": ["temperature", "temp"],
     "duration": ["duration", "time taken", "resolution time",
                  "handle time", "talk time"],
+    "length": ["length", "duration"],
     "aht": ["handle time", "aht", "duration"],
     "csat": ["csat", "satisfaction"],
     "fcr": ["fcr", "first call resolution"],
@@ -225,6 +230,7 @@ class Intent:
     date_to: str | None = None       # ISO date, inclusive
     compare_years: tuple = ()        # years the user actually asked for
     distinct_col: str | None = None  # column for unique/distinct count
+    count_label: str | None = None   # Films/Actors/... for entity counts
 
 
 @dataclass
@@ -253,7 +259,9 @@ def _find_column(question: str, columns: list[str]) -> str | None:
     best, best_score = None, 0
     for col in columns:
         tokens = [t for t in re.split(r"[^a-z0-9]+", col.lower())
-                  if len(t) > 2 and t not in ("kwh", "pct", "percent")]
+                  if len(t) > 2 and t not in ("kwh", "pct", "percent",
+                                              "avg", "average", "total",
+                                              "sum", "mean")]
         matched = [t for t in tokens if t in q_tokens]
         if matched and len(matched) == len(tokens):
             score = len(matched)
@@ -351,7 +359,12 @@ def _filter_matches(question: str, df: pd.DataFrame, prof) -> list:
         if any(start < t_end and end > t_start
                for t_start, t_end in taken):
             continue
-        if any(c == col for _s, _e, c, _v in claimed):
+        # Same column, different value/span ("West and East") is a
+        # multi-value filter, not a conflict. Same value repeated in
+        # another column at a different span still claims once below
+        # via span overlap only when spans overlap.
+        if any(c == col and str(_v) == str(_value)
+               for _s, _e, c, _v in claimed):
             continue
         claimed.append(match)
         taken.append((start, end))
@@ -368,10 +381,15 @@ def _split_filters(question: str, df: pd.DataFrame, prof):
     include, exclude = {}, {}
     for start, _end, col, value in _filter_matches(question, df, prof):
         before = q[max(0, start - 40):start]
-        if _NEGATION_RE.search(before):
-            exclude[col] = value
-        else:
-            include[col] = value
+        target = exclude if _NEGATION_RE.search(before) else include
+        existing = target.get(col)
+        if existing is None:
+            target[col] = value
+        elif isinstance(existing, list):
+            if value not in existing:
+                existing.append(value)
+        elif existing != value:
+            target[col] = [existing, value]
     return include, exclude
 
 
@@ -396,7 +414,7 @@ def _is_binary(df: pd.DataFrame, col: str | None) -> bool:
 
 _MONEY_HINTS = ("sales", "profit", "revenue", "amount", "price",
                 "close", "open", "high", "low", "salary", "cost",
-                "fees", "avg_order_value")
+                "fees", "avg_order_value", "rental_rate", "rental rate")
 
 
 def _money_fmt(df, measure, value):
@@ -418,7 +436,7 @@ def _is_rate_measure(df: pd.DataFrame, col: str | None) -> bool:
     Summing rca_correct by team gives "2" instead of 100%; summing
     accuracy_pct gives 340 instead of 85%. Both are rates.
     """
-    if not col:
+    if not col or is_money_rate_column(col):
         return False
     tokens = set(re.split(r"[^a-z]+", col.lower()))
     return (_is_binary(df, col) or "%" in col
@@ -458,6 +476,10 @@ def _parse_date_range(q: str):
     def month_end(y, m):
         return iso(y, m, _cal.monthrange(int(y), int(m))[1])
 
+    mq = re.search(r"\bq([1-4])\s*(20\d{2})\b", q)
+    if mq:
+        qtr, yr = int(mq.group(1)), int(mq.group(2))
+        return iso(yr, (qtr - 1) * 3 + 1, 1), month_end(yr, qtr * 3)
     iso_dates = re.findall(r"\b(20\d{2})-(\d{1,2})-(\d{1,2})\b", q)
     if len(iso_dates) >= 2:
         a, b = sorted(iso(*d) for d in iso_dates[:2])
@@ -499,9 +521,18 @@ def _parse_date_range(q: str):
             return d, d
         # single month-year only counts as a range with range words;
         # plain "sales in Jan 2023" is handled by year+month filters.
-        if re.search(r"\b(since|after|from)\b", q):
+        if re.search(r"\bafter\b", q):
+            # After March = from April; March itself is excluded.
+            y2, m2 = (int(y1) + 1, 1) if _MONTHS[m1] == 12 \
+                else (int(y1), _MONTHS[m1] + 1)
+            return iso(y2, m2, 1), None
+        if re.search(r"\b(since|from)\b", q):
             return iso(y1, _MONTHS[m1], 1), None
-        if re.search(r"\b(before|until|till|up to)\b", q):
+        if re.search(r"\bbefore\b", q):
+            y2, m2 = (int(y1) - 1, 12) if _MONTHS[m1] == 1 \
+                else (int(y1), _MONTHS[m1] - 1)
+            return None, month_end(y2, m2)
+        if re.search(r"\b(until|till|up to)\b", q):
             return None, month_end(y1, _MONTHS[m1])
         return None, None
     # "between january and june 2023" / "jan to jun 2023" / "jan-jun 2023"
@@ -526,6 +557,225 @@ def _available_text(df: pd.DataFrame, prof) -> tuple[str, str]:
             ", ".join(pretty_label(c) for c in cols[:8]) or "none")
 
 
+# Only row-grain words may fall back to a row count. Named entities
+# (employees/customers/patients/...) need a matching id/label column,
+# otherwise "how many employees?" on a sales file answered "600".
+_GENERIC_COUNT_NOUNS = {
+    "record", "row", "order", "call", "ticket", "transaction", "sale"}
+
+
+def _singular(word: str) -> str:
+    if word.endswith("ies") and len(word) > 3:
+        return word[:-3] + "y"
+    if word.endswith("ses"):
+        return word[:-2]
+    return word[:-1] if word.endswith("s") else word
+
+
+def _count_entity(question: str, df: pd.DataFrame, prof):
+    """(noun, distinct_column_or_None) for 'how many films?' etc.
+
+    A matching *_id column means distinct entities (film_actor has
+    5,462 rows but 200 actors / 997 films); row count would lie.
+    """
+    q = normalize_question(question).replace("-", " ")
+    m = re.search(
+        r"\b(?:how many|number of|count of|total number of)\s+"
+        r"(?:unique\s+|distinct\s+)?([a-z][a-z ]*?)"
+        r"(?=\s+(?:by|in|for|are|is|were|was|there|per|each)\b|[?.]|$)",
+        q)
+    if not m:
+        return None, None
+    noun = m.group(1).strip()
+    noun = re.sub(r"\b(are there|is there|there)\b", "", noun).strip()
+    if not noun or noun in ("unique", "distinct"):
+        return None, None
+    singular = _singular(noun.split()[-1])
+    # Exact *_id stem first, then a same-named label column.
+    for col in prof.id_cols:
+        stem = re.sub(r"[^a-z0-9]+", " ", col.lower()).strip()
+        stem = re.sub(r"\s+id$", "", stem)
+        if stem == noun or _singular(stem.split()[-1]) == singular:
+            return noun, col
+    for col in prof.categorical_cols:
+        stem = re.sub(r"[^a-z0-9]+", " ", col.lower()).strip()
+        if stem == noun or stem == singular:
+            return noun, col
+    # Token / alias match: employee_name counts employees, "items"
+    # counts the product column. Without this the generic fallback
+    # answered row count for an entity that is not in the file.
+    hints = ENTITY_ALIASES.get(noun) or ENTITY_ALIASES.get(singular) or []
+    for col in list(prof.id_cols) + list(prof.categorical_cols):
+        stem = re.sub(r"[^a-z0-9]+", " ", col.lower()).strip()
+        tokens = {_singular(t) for t in stem.split()}
+        if singular in tokens or any(
+                h.replace("_", " ") in stem for h in hints):
+            return noun, col
+    return noun, None
+
+
+_MEASURE_STOPWORDS = {
+    "the", "a", "an", "of", "overall", "monthly", "daily", "weekly",
+    "yearly", "annual", "annually", "predicted", "forecast", "future",
+    "next", "last", "all", "each", "per", "number", "count", "value",
+    "values", "amounts", "in", "for", "by", "gross", "net", "combined",
+    "cumulative", "running", "current", "latest", "recent",
+    "unique", "distinct", "total", "sum", "average", "avg", "mean",
+    "median", "maximum", "minimum", "max", "min", "highest", "lowest",
+    "wise", "share", "month", "months", "year", "years", "quarter",
+    "week", "which", "aur", "kaun", "hai", "kyun", "kya", "sabse",
+    "zyada", "wala", "wali"}
+_GRAIN_WORDS = {"record", "row", "order", "call", "ticket",
+                "transaction", "sale", "month", "year", "day", "date"}
+_WORD_STEMS = {"profitable": "profit", "selling": "sales",
+               "sold": "sales", "revenue": "sales"}
+
+
+def _phrase_supported(phrase: str, prof) -> bool:
+    """True when an explicitly asked measure phrase can be answered
+    from a real numeric column / known derived measure / row grain /
+    a single named entity (distinct count). Anything else must be
+    refused: the old fallback silently substituted the default
+    measure ("total happiness" -> Total Sales)."""
+    _cat_tokens = {_singular(t) for c in prof.categorical_cols
+                   for t in re.sub(r"[^a-z0-9]+", " ",
+                                   c.lower()).split()}
+    words = [w[:-4] if w.endswith("wise") and len(w) > 4 else w
+             for w in re.findall(r"[a-z]+", phrase)]
+    words = [w for w in words
+             if w not in _MEASURE_STOPWORDS
+             and _singular(w) not in _cat_tokens]
+    if not words:
+        return True
+    if any(w in ("churn", "attrition") for w in words) or \
+            "at risk" in phrase:
+        return True  # derived churn-risk route handles/refuses itself
+    singulars = [_singular(_WORD_STEMS.get(w, w)) for w in words]
+    numeric = [re.sub(r"[^a-z0-9]+", " ", c.lower()).strip()
+               for c in prof.numeric_cols]
+    numeric_tokens = {_singular(t) for c in numeric for t in c.split()}
+    if len(words) > 1:
+        # Generic suffixes ("rate", "score", "amount"...) are shared by
+        # unrelated measures in every domain: "interest rate" must not
+        # match conversion_rate / rent_yield_rate just because both end
+        # in "rate". The meaningful modifier words must all be covered
+        # by one real numeric column (or an exact known alias below).
+        generic = {"rate", "ratio", "percent", "percentage", "score",
+                   "index", "amount", "value", "level", "time", "days",
+                   "day", "count", "number"}
+        modifiers = [w for w in singulars if w not in generic]
+        if modifiers:
+            for c in numeric:
+                col_tokens = {_singular(t) for t in c.split()}
+                if set(modifiers) <= col_tokens:
+                    return True
+            # Modifier itself is a known alias whose hint column exists
+            # ("delivery time" -> delivery_days, "csat score" -> csat).
+            for w in modifiers:
+                hints = MEASURE_ALIASES.get(w) or []
+                if hints and any(h.replace("_", " ") in c
+                                 for h in hints for c in numeric):
+                    return True
+            if phrase.strip() not in MEASURE_ALIASES:
+                return False
+    elif any(w in numeric_tokens for w in singulars):
+        return True
+    # Known measure aliases resolve only if a hint column exists.
+    for key, hints in MEASURE_ALIASES.items():
+        if re.search(rf"\b{re.escape(key)}\b", phrase) and any(
+                h.replace("_", " ") in c for h in hints for c in numeric):
+            return True
+    if "margin" in words and any("profit" in c for c in numeric):
+        return True
+    if phrase.strip() in ("order value", "aov"):
+        return any(h in c for c in numeric
+                   for h in ("sales", "revenue", "amount"))
+    if set(singulars) <= _GRAIN_WORDS:
+        # Records/rows are always the grain; orders/calls/tickets
+        # only when this file actually has that grain (weather rows
+        # are not orders).
+        grain_entities = set(singulars) & {
+            "order", "call", "ticket", "transaction", "sale"}
+        if not grain_entities:
+            return True
+        all_stems = [re.sub(r"[^a-z0-9]+", " ", c.lower()).strip()
+                     for c in list(prof.numeric_cols)
+                     + list(prof.categorical_cols) + list(prof.id_cols)
+                     + list(prof.date_cols)]
+        all_tokens = {_singular(t) for c in all_stems for t in c.split()}
+        if grain_entities <= all_tokens:
+            return True
+        if grain_entities <= {"order", "sale"} and any(
+                h in c for c in numeric
+                for h in ("sales", "revenue", "amount")):
+            return True
+        return False
+    if len(words) == 1:
+        # Single entity noun = distinct count, needs a real column.
+        hints = ENTITY_ALIASES.get(words[0]) or \
+            ENTITY_ALIASES.get(singulars[0]) or []
+        for col in list(prof.id_cols) + list(prof.categorical_cols):
+            stem = re.sub(r"[^a-z0-9]+", " ", col.lower()).strip()
+            if singulars[0] in {_singular(t) for t in stem.split()} or \
+                    any(h.replace("_", " ") in stem for h in hints):
+                return True
+    return False
+
+
+def _explicit_measure_refusal(q: str, prof):
+    """Asked-measure phrase with no matching column -> refusal text.
+
+    Covers "total happiness", "average customer satisfaction",
+    "median income", "happiness by region", "highest happiness":
+    all used to fall back to the default measure's total/average.
+    """
+    stop = (r"(?=\s+(?:by|for|in|on|per|each|where|when|from|with|"
+            r"excluding|except|and|or|vs|versus|between|during|over|"
+            r"across|next|last|of)\b|[?.!,;]|$)")
+    patterns = [
+        r"\b(?:total|sum|average|avg|mean|median|maximum|minimum|max|min)"
+        r"\s+(?:of\s+|the\s+)?([a-z][a-z ]{0,40}?)" + stop,
+        r"\b(?:highest|lowest|most|least)\s+([a-z][a-z ]{0,40}?)" + stop,
+    ]
+    for pattern in patterns:
+        for m in re.finditer(pattern, q):
+            phrase = " ".join(m.group(1).split()[:4]).strip()
+            if not phrase or phrase.split()[0] in (
+                    "by", "for", "in", "per", "each", "number",
+                    "and", "why", "or", "the"):
+                continue
+            if not _phrase_supported(phrase, prof):
+                return phrase
+    # "share of sales by region": share is the aggregation, sales is
+    # the measure — supported when the measure itself exists.
+    m_share = re.search(r"\bshare of\s+([a-z][a-z ]{0,30}?)"
+                        r"(?=\s+by\b|[?.]|$)", q)
+    if m_share:
+        return None if _phrase_supported(m_share.group(1).strip(), prof) \
+            else m_share.group(1).strip()
+    # Bare measure phrase ("mortality rate" alone) must refuse too,
+    # not fall back to the headline total.
+    bare = q.strip(" ?.!")
+    if 1 <= len(bare.split()) <= 4 and not any(
+            w in bare.split() for w in (
+                "which", "how", "what", "why", "top", "trend", "by",
+                "compare", "predict", "forecast", "report", "show",
+                "list", "total", "average", "avg", "mean", "median",
+                "latest", "current", "in", "for", "maximum", "minimum",
+                "highest", "lowest")):
+        if not _phrase_supported(bare, prof):
+            return bare
+    m = re.match(r"^([a-z][a-z ]{0,40}?)\s+by\s+([a-z][a-z ]{0,30})$", q)
+    if m and not any(w in m.group(1) for w in (
+            "which", "why", "top", "trend", "compare", "how")):
+        breakdown = m.group(2).strip()
+        if (_find_column(breakdown, prof.categorical_cols)
+                or find_entity_column(breakdown, prof.categorical_cols)) \
+                and not _phrase_supported(m.group(1).strip(), prof):
+            return m.group(1).strip()
+    return None
+
+
 def unsupported_reason(question: str, df: pd.DataFrame) -> str | None:
     """Refusal text when the question asks for something not in the data.
 
@@ -544,6 +794,33 @@ def unsupported_reason(question: str, df: pd.DataFrame) -> str | None:
                 "I won't substitute a different column or the overall "
                 f"total. Measures available: {measures_text}. "
                 f"Breakdowns available: {breakdowns_text}.")
+
+    # Count of a named entity with no matching id/label column:
+    # "how many films?" on a payment table is not 16,049 records.
+    _noun, _count_col = _count_entity(question, df, prof)
+    _grain_ok = True
+    if _noun and _singular(_noun.split()[-1]) in (
+            "order", "call", "ticket", "transaction", "sale"):
+        _grain_ok = _phrase_supported(_noun, prof)
+    if _noun and not _count_col and not _grain_ok:
+        return refuse(f"there is no '{_noun}' entity column")
+    if _noun and not _count_col and \
+            _singular(_noun.split()[-1]) not in _GENERIC_COUNT_NOUNS and \
+            not re.search(r"\b(churn|risk|anomal|outlier|fraud|"
+                          r"duplicate|missing)\b", _noun) and \
+            not re.search(r"\b(unique|distinct)\b", q):
+        return refuse(f"there is no '{_noun}' entity column")
+    # Exact absent measure phrase ("average rental rate" on rental):
+    # refuse before the parser falls back to any available measure.
+    for _phrase in ("rental rate", "replacement cost"):
+        if re.search(rf"\b{_phrase}\b", q) and not any(
+                _phrase.replace(" ", "_") in c.lower()
+                or _phrase in c.lower().replace("_", " ")
+                for c in prof.numeric_cols):
+            return refuse(f"there is no '{_phrase}' measure")
+    _asked = _explicit_measure_refusal(q, prof)
+    if _asked:
+        return refuse(f"there is no '{_asked}' measure")
 
     # Asked entity with no matching categorical column.
     for alias, hints in sorted(ENTITY_ALIASES.items(), key=lambda kv: -len(kv[0])):
@@ -601,7 +878,9 @@ def unsupported_reason(question: str, df: pd.DataFrame) -> str | None:
                     r"\b(reduce|cut|lower|save|improve|should)\b", q_measure) and \
                     not re.search(r"\b(total|average|median|by|top)\b", q_measure):
                 continue
-            if not any(any(h in c.lower() for h in hints)
+            if not any(any(h.replace("_", " ") in
+                           c.lower().replace("_", " ")
+                           for h in hints)
                        for c in prof.numeric_cols):
                 return refuse(f"there is no '{word}' measure")
     if "margin" in q and not (
@@ -697,8 +976,13 @@ def parse_question(question: str, df: pd.DataFrame) -> Intent:
         intent.aggregation = "share"
 
     # Ratio / count questions first — they change the meaning entirely.
+    _count_noun, _count_col = _count_entity(question, df, prof)
     if intent.aggregation in ("nunique", "share"):
         pass
+    elif _count_col and _count_noun not in ("records", "rows"):
+        intent.aggregation = "nunique"
+        intent.distinct_col = _count_col
+        intent.count_label = _count_noun.title()
     elif "margin" in q and profit_col and sales_col:
         intent.aggregation = "margin"
         intent.measure, intent.denominator = profit_col, sales_col
@@ -792,6 +1076,8 @@ def parse_question(question: str, df: pd.DataFrame) -> Intent:
             intent.aggregation = "mean"
 
     # Time windows
+    if re.search(r"\b(last|previous|past)\s+month\b", q):
+        intent.last_n_months = 1
     m = re.search(r"(?:last|past|previous)\s+(\d+)\s*(month|day|year)s?", q)
     if m:
         n, unit = int(m.group(1)), m.group(2)
@@ -806,9 +1092,7 @@ def parse_question(question: str, df: pd.DataFrame) -> Intent:
     elif len(years) == 1 and not intent.last_n_months \
             and not intent.date_from and not intent.date_to:
         intent.year = int(years[0])
-    month_names = {name: i for i, name in enumerate(
-        ["january", "february", "march", "april", "may", "june", "july",
-         "august", "september", "october", "november", "december"], 1)}
+    month_names = dict(_MONTHS)
     if not intent.date_from and not intent.date_to:
         for name, num in month_names.items():
             if re.search(rf"\b{name}\b", q):
@@ -857,8 +1141,7 @@ def parse_question(question: str, df: pd.DataFrame) -> Intent:
     if not intent.group_by and entity and (
             intent.top_n or superlative
             or intent.aggregation in ("margin", "per_order", "per_unit",
-                                      "count", "min", "max", "mean",
-                                      "median", "share")
+                                      "count", "min", "max", "share")
             or re.search(r"\b(by|which|what)\b", q)):
         intent.group_by = entity
         if superlative and not intent.top_n and intent.aggregation == "sum":
@@ -884,9 +1167,11 @@ def parse_question(question: str, df: pd.DataFrame) -> Intent:
 def _apply_filters(df: pd.DataFrame, intent: Intent, prof) -> pd.DataFrame:
     work = df.copy()
     for col, value in intent.filters.items():
-        work = work[work[col] == value]
+        work = work[work[col].isin(value)] if isinstance(value, list) \
+            else work[work[col] == value]
     for col, value in intent.exclude_filters.items():
-        work = work[work[col] != value]
+        work = work[~work[col].isin(value)] if isinstance(value, list) \
+            else work[work[col] != value]
     if prof.date_cols and (intent.last_n_months or intent.year
                            or intent.month_number or intent.date_from
                            or intent.date_to):
@@ -948,12 +1233,16 @@ def evidence_answer(df: pd.DataFrame, group_col: str,
     work = work[work[group_col].notna()]
     grouped = work.groupby(group_col)
     _cols_lower = " ".join(str(c).lower() for c in df.columns)
-    if sales_col or "order" in _cols_lower:
+    if "film_id" in _cols_lower or "film id" in _cols_lower:
+        count_col = "films"
+    elif "order" in _cols_lower or (sales_col and any(
+            h in sales_col.lower() for h in ("sales", "revenue"))):
         count_col = "orders"
     elif any(h in _cols_lower for h in ("respondent", "satisfaction",
                                          "nps", "survey", "likert")):
         count_col = "respondents"
-    elif any(h in _cols_lower for h in ("call", "duration", "aht")):
+    elif any(h in _cols_lower for h in ("call", "aht", "handle time",
+                                         "talk time")):
         count_col = "calls"
     else:
         count_col = "records"
@@ -1235,9 +1524,11 @@ def _growth_answer(question: str, df: pd.DataFrame) -> Answer:
         prev_y, cur_y = years[-2], years[-1]
     _inc, _exc = _split_filters(question, df, prof)
     for _c, _v in _inc.items():
-        work = work[work[_c] == _v]
+        work = work[work[_c].isin(_v)] if isinstance(_v, list) \
+            else work[work[_c] == _v]
     for _c, _v in _exc.items():
-        work = work[work[_c] != _v]
+        work = work[~work[_c].isin(_v)] if isinstance(_v, list) \
+            else work[work[_c] != _v]
 
     def agg_for(col):
         return "mean" if (_is_rate_measure(df, col)
@@ -1678,8 +1969,11 @@ def _call_center_answer(question: str, df: pd.DataFrame):
                 not re.search(r"\bby\b", q):
             return answer(
                 f"Total {pretty_label(ops[key + '_col'])}", ops[key],
-                f"exact total from {format_number(len(df))} rows; "
-                "Incoming = Answered + Abandoned",
+                f"exact total from {format_number(len(df))} rows"
+                + ("; Incoming = Answered + Abandoned"
+                   if not ops.get("reconciliation_diff") else
+                   f"; reconciliation gap {format_number(ops['reconciliation_diff'])} "
+                   "vs Answered + Abandoned (other outcomes)"),
                 measure=ops.get(key + "_col"))
     return None
 
@@ -1743,9 +2037,12 @@ def _answer_question_inner(question: str, df: pd.DataFrame) -> Answer:
     _asked_years = list(dict.fromkeys(re.findall(r"\b(20\d{2})\b", q)))
     if prof0.date_cols and not (is_forecast_question(q)
                                 and "next year" in q) and (
-            any(w in q for w in ("compare", "compared to", "growth", "grew",
-                                 "year over year", "yoy", "by year",
-                                 "versus", " vs "))
+            (any(w in q for w in ("growth", "grew", "year over year",
+                                  "yoy"))
+             or (any(w in q for w in ("compare", "compared to",
+                                      "versus", " vs ", "by year"))
+                 and (len(_asked_years) >= 1 or "year" in q
+                      or "last year" in q)))
             or len(_asked_years) >= 2):
         return _growth_answer(question, df)
     # Loss-making / negative profit groups
@@ -1757,6 +2054,7 @@ def _answer_question_inner(question: str, df: pd.DataFrame) -> Answer:
               "quantity", "units", "order", "total", "average", "avg",
               "top", "most", "least", "highest", "lowest", "best",
               "worst", "trend", "monthly", "predict", "forecast",
+              "maximum", "minimum", "max", "min",
               "why", "recommend", "drop", "report", "by ", "which",
               "how many", "how much", "compare", "growth", "median",
               "unique", "distinct", "share", "percentage", "wise", "year",
@@ -1764,8 +2062,9 @@ def _answer_question_inner(question: str, df: pd.DataFrame) -> Answer:
               "duration", "calls", "handle time", "abandon",
               "occupancy", "response time", "answer speed",
               "service level", "waiting", "talk", "rate",
-              "excluding", "except", "between")
+              "excluding", "except", "between", "latest", "current")
     if not any(w in q for w in _known) and \
+            not _find_column(q, prof0.numeric_cols) and \
             not find_entity_column(q, prof0.categorical_cols) and \
             not _find_filters(question, df, prof0):
         from src.analyzer import category_priority
@@ -1998,6 +2297,15 @@ def execute_intent(intent: Intent, df: pd.DataFrame,
     prof = profile(df)
     work = _apply_filters(df, intent, prof)
     measure = intent.measure
+    if intent.aggregation not in ("count", "nunique", "share") and \
+            measure not in prof.numeric_cols:
+        measures_text, breakdowns_text = _available_text(df, prof)
+        text = ("I can't answer that from this data: the asked measure "
+                "is not available. I won't substitute a different "
+                f"column. Measures available: {measures_text}. "
+                f"Breakdowns available: {breakdowns_text}.")
+        return Answer(text, pd.DataFrame(), {"type": "none"}, intent,
+                      source=source, bullets=[text])
     if measure and intent.group_by and intent.aggregation in ("max", "min"):
         intent.ascending = intent.aggregation == "min"
         intent.aggregation = default_aggregation(df, measure)
@@ -2123,11 +2431,14 @@ def execute_intent(intent: Intent, df: pd.DataFrame,
                         or any("sales" in c.lower() for c in prof.numeric_cols)
                         else "Calls" if any(
                             h in c.lower() for c in df.columns
-                            for h in ("call", "duration", "aht"))
+                            for h in ("call", "aht", "handle time",
+                                      "talk time"))
                         else "Records"), "max": f"Maximum {label}",
                  "median": f"Median {label}",
-                 "nunique": (f"Unique {pretty_label(intent.distinct_col)}"
-                             if intent.distinct_col else "Unique values"),
+                 "nunique": (intent.count_label
+                             or (f"Unique {pretty_label(intent.distinct_col)}"
+                                 if intent.distinct_col
+                                 else "Unique values")),
                  "share": f"Share of {label}",
                  "min": f"Minimum {label}", "last": f"Latest {label}",
                  "margin": "Profit margin",
@@ -2246,8 +2557,12 @@ def execute_intent(intent: Intent, df: pd.DataFrame,
                                      if value == round(value)
                                      else round(value, 2)),
                            "rows": _valid_rows}])
+    _basis = (f"distinct {pretty_label(intent.distinct_col)} across "
+              f"{format_number(len(work))} rows"
+              if intent.aggregation == "nunique" and intent.distinct_col
+              else f"from {format_number(_valid_rows)} rows")
     text = (f"{agg_label}{scope}: {fmt(value)} "
-            f"(from {format_number(_valid_rows)} rows"
+            f"({_basis}"
             + (f", weighted by {pretty_label(_weight_col)}"
                if _weight_col else "") + ").")
     if measure and "discount" in measure.lower() and intent.aggregation == "mean":

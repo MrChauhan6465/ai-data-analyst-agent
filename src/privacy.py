@@ -68,7 +68,9 @@ DATA_SESSION_KEYS = (
     # Database connector: credentials/bytes are session-only and must
     # die with any data wipe or new dataset.
     "db_host", "db_port", "db_name", "db_user", "db_password",
-    "db_sql", "db_tables", "db_sqlite_bytes",
+    "db_sql", "db_tables", "db_sqlite_bytes", "db_table",
+    "db_table_pending", "db_feedback", "db_source_label",
+    "db_source_fingerprint", "db_reset_pending", "db_clear_sql_pending",
     "semantic_overrides", "dashboard_df_original", "join_report",
     "recaptcha_token",
 )

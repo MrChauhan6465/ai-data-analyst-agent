@@ -17,7 +17,7 @@ def payload(html):
 def test_stocks_absent_measure_refused_and_latest_close_ranked():
     df = clean(make_sample_stocks())
     refused = answer_question('what is total dividend yield?', df).text
-    assert "no 'dividend' measure" in refused and 'Latest Close' not in refused
+    assert "no 'dividend yield' measure" in refused and 'Latest Close' not in refused
     high = answer_question('which symbol has highest latest close?', df).text
     assert high.startswith('Highest latest close: GAMMA at ₹2,913')
     low = answer_question('which symbol has lowest latest close?', df).text
@@ -123,7 +123,7 @@ def test_html_x_label_layout_math_desktop_and_mobile():
     assert out.returncode == 0, out.stderr
     lines = dict(l.split(None,1) for l in out.stdout.strip().splitlines())
     assert lines['desktop'].startswith('horizontal')
-    assert lines['mobile'].startswith('truncated')
+    assert lines['mobile'].startswith('rotated')
     assert lines['wrapped'].startswith('wrapped')
     rot = lines['rotated'].split()
     assert rot[0] == 'rotated'
@@ -144,7 +144,7 @@ def test_forecast_and_insight_currency_symbols():
         assert 'contributes only ₹' in evidence
     src = Path('app.py').read_text()
     assert 'symbol=_money_symbol(df, fc_measure)' in src
-    assert '2026-12-26 localhost-defects-fix2' in src
+    assert '2026-12-26 visual-exports-final' in src
 
 def test_plotly_axis_title_margin_and_currency_labels():
     # Regression: localhost screenshot clipped y titles ('ales (INR)',
@@ -166,7 +166,7 @@ def test_plotly_axis_title_margin_and_currency_labels():
         apply_chart_theme(fig, text_size=20)
         if chart_type in ('Pie', 'Donut'):
             assert any('₹' in str(t) for t in fig.data[0].text)
-            assert '₹' in fig.data[0].hovertemplate
+            assert any('₹' in str(v) for v in fig.data[0].customdata)
         elif chart_type == 'Horizontal bar':
             assert fig.layout.margin.b >= 62
             assert fig.layout.xaxis.title.standoff <= 8
@@ -249,7 +249,7 @@ def test_x_labels_angle_and_table_currency():
     assert any('<br>' in str(t) for t in fig3.layout.xaxis.ticktext)
     # App table contract: currency + explicit money columns.
     src = Path('app.py').read_text()
-    assert '2026-12-26 localhost-defects-fix2' in src
+    assert '2026-12-26 visual-exports-final' in src
     assert 'money_columns=("predicted", "lower"' in src
     assert 'money_columns=("actual", "expected_median")' in src
     # HTML forecast + anomaly tables carry ₹ for money measures.

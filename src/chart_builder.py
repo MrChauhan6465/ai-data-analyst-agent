@@ -57,6 +57,10 @@ def make_chart_spec(df: pd.DataFrame, measure: str | None,
     (mean for temperature/satisfaction/rates, last/latest for close
     and cumulative totals, sum only for flows) — never blanket sum.
     """
+    try:
+        top_n = max(1, min(50, int(top_n)))
+    except (TypeError, ValueError):
+        top_n = 10
     options = builder_options(df)
     if aggregation is None:
         aggregation = (default_aggregation(df, measure)

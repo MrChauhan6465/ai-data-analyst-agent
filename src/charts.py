@@ -83,7 +83,7 @@ def best_fit_chart_type(kind: str, data: pd.DataFrame | None = None,
     # a margin donut implies slices sum to 100%, which they do not.
     _y_name = str(y).lower() if isinstance(y, str) else ""
     if value_format == "percent" or purpose in ("margin", "percent", "rate") \
-            or any(h in _y_name for h in ("margin", "percent", "pct", "rate")):
+            or ("rental" not in _y_name and any(h in _y_name for h in ("margin", "percent", "pct", "rate"))):
         if n > 8 or (labels and max(len(v) for v in labels) > 18):
             return "Horizontal bar"
         return "Bar"
@@ -259,9 +259,10 @@ def _indian_ticks(values, value_format="number", currency="",
     if value_format == "percent":
         text = [f"{t:.1f}%" for t in ticks]
     elif zoom and hi - lo < 5:
-        text = [f"{currency}{t:,.2f}" for t in ticks]
+        # Indian grouping (1,00,000.50), not western (100,000.50).
+        text = [f"{currency}{format_number(t, 2)}" for t in ticks]
     elif zoom:
-        text = [f"{currency}{t:,.1f}" for t in ticks]
+        text = [f"{currency}{format_number(t, 1)}" for t in ticks]
     else:
         text = [_money_text(t, currency) for t in ticks]
     return ticks, text
@@ -298,8 +299,9 @@ def _value_text(values, value_format="number", currency="", context=None):
         elif value_format == "percent":
             out.append(f"{fv:.1f}%")
         elif _precise:
-            out.append(f"{currency}{fv:,.2f}" if abs(fv) < 100
-                       else f"{currency}{fv:,.1f}")
+            out.append(f"{currency}{format_number(fv, 2)}"
+                       if abs(fv) < 100
+                       else f"{currency}{format_number(fv, 1)}")
         else:
             out.append(_money_text(fv, currency))
     return out
@@ -492,8 +494,9 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
             textposition="outside", sort=False,
             hole=0.45 if chart_type == "Donut" else 0.0,
             marker=dict(colors=[cmap[lab] for lab in labels]),
-            hovertemplate=("%{label}: " + currency +
-                           "%{value:,.0f} (%{percent})<extra></extra>")))
+            customdata=[f"{currency}{format_number(v)}" for v in values],
+            hovertemplate=("%{label}: %{customdata} "
+                           "(%{percent})<extra></extra>")))
         # Legend below the donut, never at the side: outside slice
         # labels (e.g. "South 4.2 Cr (26%)") collided with / hid
         # under a right-hand legend.
@@ -517,8 +520,10 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
                      title=title or None, color=x,
                      color_discrete_map=cmap)
         _apply_bar_labels(fig, "h", value_format, currency, all_values=data[y])
-        fig.update_traces(hovertemplate="%{y}: " + currency +
-                          "%{x:,.0f}<extra></extra>")
+        for _tr in fig.data:
+            _tr.customdata = [f"{currency}{format_number(v)}"
+                              for v in (list(_tr.x) if _tr.x is not None else [])]
+            _tr.hovertemplate = "%{y}: %{customdata}<extra></extra>"
         _zoom = _should_zoom(data[y], chart_type)
         ticks, tick_text = _indian_ticks(data[y], value_format, currency,
                                          zoom=_zoom)
@@ -578,8 +583,14 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
                     marker=dict(size=12, symbol="circle-open",
                                 line=dict(width=2.5, color="#c0392b"))))
     if chart_type in ("Bar", "Line", "Area"):
-        fig.update_traces(hovertemplate="%{x}: " + currency +
-                          "%{y:,.0f}<extra></extra>")
+        for _tr in fig.data:
+            if getattr(_tr, "y", None) is None:
+                continue
+            _tr.customdata = [
+                f"{currency}{format_number(v)}"
+                if v is not None and v == v else ""
+                for v in _tr.y]
+            _tr.hovertemplate = "%{x}: %{customdata}<extra></extra>"
     _level_axis = any(h in str(axis_label or "").lower() for h in ("temperature", "°c", "°f", "pressure", "humidity", "aqi", "wind"))
     _zoom = _should_zoom(all_vals, chart_type, limit_override=0.45 if _level_axis and not currency else None)
     ticks, tick_text = _indian_ticks(all_vals, value_format, currency,

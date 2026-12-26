@@ -107,6 +107,12 @@ class TestMlAndAnomaly(unittest.TestCase):
                 raise ImportError("No module named 'xgboost'")
             return real_import(name, *args, **kwargs)
 
+        import sys
+        from src import ml_models as _ml
+        _ml._ML_CACHE.clear(); _ml._COMPARISON_CACHE.clear()
+        for _m in [m for m in list(sys.modules)
+                   if m == "xgboost" or m.startswith("xgboost.")]:
+            sys.modules.pop(_m, None)
         with mock.patch("builtins.__import__", side_effect=fake_import):
             result = ml_forecast_comparison(self.df, horizon=3)
         self.assertTrue(result["ok"], result.get("reason"))

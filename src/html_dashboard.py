@@ -32,7 +32,8 @@ from src.agent import is_id_like
 from src.analyzer import (JUNK_CATEGORY_VALUES, currency_symbol,
                           data_definitions, measure_kind, pick_measure,
                           pretty_label, profile, _entity_col)
-from src.dashboard import bullet_insights, dashboard_charts, dashboard_kpis
+from src.dashboard import (bullet_insights, dashboard_charts,
+                           dashboard_kpi_specs, dashboard_kpis)
 from src.forecast import forecast as single_forecast
 from src.cleaning import validate_data
 from src.customer_analytics import industry_analytics
@@ -43,6 +44,12 @@ MAX_EMBED_ROWS = 20000
 def _jsonable(value):
     if value is None or (isinstance(value, float) and pd.isna(value)):
         return None
+    if isinstance(value, float) and value in (float("inf"), float("-inf")):
+        return None  # Infinity is invalid JSON and breaks the page
+    if isinstance(value, (bytes, bytearray)):
+        return f"<binary {len(value)} bytes>"
+    if isinstance(value, bool):
+        return str(value)  # filter options are "True"/"False" labels
     if isinstance(value, (pd.Timestamp,)):
         return str(value.date())
     if hasattr(value, "item"):
@@ -74,7 +81,8 @@ def export_interactive_html(df: pd.DataFrame, title: str = "AI Data Analyst Dash
         _vals = pd.to_numeric(df[_c], errors="coerce").dropna()
         if len(_vals) and _vals.nunique() > 1:
             range_filter_cols.append({
-                "col": _c, "min": float(_vals.min()),
+                "col": _c, "label": pretty_label(_c),
+                "min": float(_vals.min()),
                 "max": float(_vals.max())})
         if len(range_filter_cols) >= 3:
             break
@@ -130,7 +138,15 @@ def export_interactive_html(df: pd.DataFrame, title: str = "AI Data Analyst Dash
         "rows": ([{"metric": k, "value": v}
                   for k, v in _email["kpis"].items()]
                  if _email.get("ok") else [])})
-    embedded = df.head(MAX_EMBED_ROWS)
+    if len(df) > MAX_EMBED_ROWS:
+        # Systematic sample across the WHOLE file: head(20000) of a
+        # sorted file silently drops every later category, and the
+        # filtered KPIs then disagree with the Python totals.
+        step = len(df) / MAX_EMBED_ROWS
+        embedded = df.iloc[[int(i * step)
+                            for i in range(MAX_EMBED_ROWS)]]
+    else:
+        embedded = df
     rows = [{col: _jsonable(row[col]) for col in df.columns}
             for row in embedded.to_dict("records")]
     config = {
@@ -145,6 +161,11 @@ def export_interactive_html(df: pd.DataFrame, title: str = "AI Data Analyst Dash
         "columns": list(df.columns),
         "numericCols": prof.numeric_cols,
         "filterCols": filter_cols,
+        # Stakeholder labels for every control: snake_case column
+        # names never reach the reader.
+        "columnLabels": {c: pretty_label(c) for c in df.columns},
+        "dateLabel": pretty_label(date_col) if date_col else "Date",
+        "kpiSpecs": dashboard_kpi_specs(df),
         "filterOptions": {c: sorted({str(v) for v in df[c].dropna().unique()
                                      if str(v).strip().lower()
                                      not in JUNK_CATEGORY_VALUES})
@@ -167,6 +188,14 @@ def export_interactive_html(df: pd.DataFrame, title: str = "AI Data Analyst Dash
                     "denominator": c.get("denominator"),
                     "columns": c.get("columns"),
                     "valueFormat": c.get("value_format", "number"),
+                    "valueScale": c.get("value_scale", 1.0),
+                    "bandUnit": c.get("band_unit", ""),
+                    "bandPrefix": c.get("band_prefix", ""),
+                    "groupByLabel": ("Month" if c["group_by"] == "__month__"
+                                     else "Band" if c["group_by"] in
+                                     ("__distribution__", "band")
+                                     else pretty_label(c["group_by"])
+                                     if c["group_by"] else ""),
                     "axisLabel": c.get("axis_label", ""),
                     "order": [str(v) for v in c["data"][c["x"]].tolist()]
                     if c["x"] in c["data"].columns else []} for c in charts],
@@ -236,7 +265,7 @@ main{max-width:1280px;margin:0 auto;padding:24px 24px 40px}
  color:var(--ink)}
 .card h3{margin:18px 0 8px;font-size:16px;font-weight:750;color:var(--ink)}
 /* KPI hierarchy: the numbers are the headline, labels support them */
-#kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:14px}
+#kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:14px}
 .kpi{background:var(--surface);border:1px solid var(--border);
  border-top:4px solid var(--accent);border-radius:14px;padding:17px 19px;
  min-height:104px}
@@ -250,6 +279,10 @@ main{max-width:1280px;margin:0 auto;padding:24px 24px 40px}
 /* Controls stay compact so data dominates, not the form */
 .filterCard{padding:16px 20px}
 .filterCard h2{font-size:15px;margin-bottom:10px}
+#filterSummary{font-size:15px;font-weight:800;cursor:pointer;margin-left:5px;
+ padding:4px 0;list-style-position:outside}
+#filterDetails:not([open]) #filterSummary{padding-bottom:2px}
+#filters{margin-top:10px}
 #filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 #filters label{display:flex;flex-direction:column;gap:3px;font-size:11px;
  font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
@@ -296,7 +329,11 @@ ul{margin:6px 0;padding-left:20px} li{margin:8px 0;font-size:15px;line-height:1.
 .pill-p3,.pill-low{background:var(--surface);color:var(--muted);
  border:1px solid var(--border)}
 @media(max-width:640px){main{padding:14px}header{padding:22px}
- header h1{font-size:27px}.kpi b{font-size:31px}.card{padding:18px}}
+ header h1{font-size:27px}.card{padding:18px}
+ #kpis{grid-template-columns:repeat(2,1fr);gap:10px}
+ .kpi{padding:13px 14px;min-height:88px}
+ .kpi span{font-size:10.5px}.kpi b{font-size:23px}
+ .kpi small{font-size:11.5px}}
 @media print{button,#filters,.filterCard{display:none}body{background:#fff}
  .card{box-shadow:none;break-inside:avoid}}
 </style>
@@ -306,7 +343,9 @@ ul{margin:6px 0;padding-left:20px} li{margin:8px 0;font-size:15px;line-height:1.
 <h1>__TITLE__</h1><p id="customSubtitle"></p>
 <p id="subtitle"></p></header>
 <main>
- <section class="card filterCard"><h2>🔎 Filters</h2>
+ <section class="card filterCard">
+  <details id="filterDetails" open>
+  <summary id="filterSummary">🔎 Filters</summary>
   <div id="filters"></div>
   <p id="filterBanner"></p>
   <p class="filterActions"><button id="copyLink">🔗 Copy share link</button>
@@ -317,6 +356,7 @@ ul{margin:6px 0;padding-left:20px} li{margin:8px 0;font-size:15px;line-height:1.
   from a hosted location. Filter selections are shown above and saved in
   the link. Data rows are embedded in this file — share only with people
   allowed to see them.</p></details>
+  </details>
  </section>
  <section class="card"><h2>📊 Key numbers</h2><div id="kpis"></div>
   <details class="shareNote"><summary>📖 Definitions</summary>
@@ -356,6 +396,9 @@ function fmtCompact(n){const a=Math.abs(Number(n||0)),s=Number(n)<0?"-":"";
 function colorFor(label){let h=0;const t=String(label);
  for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))>>>0;
  return COLORS[h%COLORS.length];}
+function prettyCol(c){return (CFG.columnLabels&&CFG.columnLabels[c])
+  || String(c==null?"":c).replace(/_/g," ")
+     .replace(/\\b\\w/g,ch=>ch.toUpperCase());}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,
   c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 
@@ -382,12 +425,12 @@ function loadInitialState(){
 function activeFilterSummary(){
   const parts=[];
   CFG.filterCols.forEach(c=>{ if(state.filters[c]&&state.filters[c].length)
-    parts.push(c+" = "+state.filters[c].join(", ")); });
+    parts.push(prettyCol(c)+" = "+state.filters[c].join(", ")); });
   (CFG.rangeFilterCols||[]).forEach(({col})=>{const r=state.ranges[col]||{};
-    if(r.min!==""&&r.min!=null)parts.push(col+" >= "+r.min);
-    if(r.max!==""&&r.max!=null)parts.push(col+" <= "+r.max);});
-  if(state.dateFrom) parts.push((CFG.dateCol||"date")+" from "+state.dateFrom);
-  if(state.dateTo) parts.push((CFG.dateCol||"date")+" to "+state.dateTo);
+    if(r.min!==""&&r.min!=null)parts.push(prettyCol(col)+" >= "+r.min);
+    if(r.max!==""&&r.max!=null)parts.push(prettyCol(col)+" <= "+r.max);});
+  if(state.dateFrom) parts.push((CFG.dateLabel||"Date")+" from "+state.dateFrom);
+  if(state.dateTo) parts.push((CFG.dateLabel||"Date")+" to "+state.dateTo);
   return parts;
 }
 function saveStateToHash(){
@@ -434,15 +477,19 @@ function aggregate(rows, chart){
       value:rows.reduce((sum,r)=>sum+(Number(r[col])||0),0)}));
   }
   if(chart.aggregation==="distribution"&&chart.measure){
-    let vals=rows.map(r=>Number(r[chart.measure])).filter(v=>isFinite(v));
-    if(chart.valueFormat==="percent"&&vals.length&&Math.max(...vals.map(Math.abs))<=1)
-      vals=vals.map(v=>v*100);
+    let vals=rows.map(r=>Number(r[chart.measure]))
+      .filter(v=>isFinite(v));
+    // Bands carry the measure scale (0-1 rate -> % bands); the bar
+    // values themselves are record counts, never percent/currency.
+    vals=vals.map(v=>v*Number(chart.valueScale||1));
     if(!vals.length) return [];
     const lo=Math.min(...vals), hi=Math.max(...vals), width=(hi-lo)/8||1;
     const counts=Array(8).fill(0);
     vals.forEach(v=>{let i=Math.floor((v-lo)/width); if(i>7)i=7; if(i<0)i=0; counts[i]++;});
     const f=v=>Math.abs(v)<100?v.toFixed(1):fmt(v);
-    return counts.map((value,i)=>({label:f(lo+i*width)+"–"+f(lo+(i+1)*width),value}));
+    const pre=chart.bandPrefix||"", unit=chart.bandUnit||"";
+    return counts.map((value,i)=>({label:pre+f(lo+i*width)+"–"
+      +pre+f(lo+(i+1)*width)+unit,value}));
   }
   if(chart.seriesEntity){
     // One series per entity (close per symbol): never collapse to a
@@ -490,16 +537,25 @@ function aggregate(rows, chart){
       key=String(raw);
     }
     if(!key) return;
-    if(!groups.has(key)) groups.set(key,{sum:0,den:0,count:0,gross:0,discAmt:0,last:null,max:null,min:null,perEntity:{}});
+    if(!groups.has(key)) groups.set(key,{sum:0,den:0,count:0,n:0,gross:0,discAmt:0,last:null,max:null,min:null,perEntity:{},distinct:new Set()});
     const g=groups.get(key);
-    const mv=chart.measure?Number(r[chart.measure]||0):0;
-    g.sum+=mv; g.last=mv;
+    g.count+=1;
+    // Null measure is missing, not zero: mean/max/min/last must
+    // ignore it exactly like pandas does.
+    const rawMv=chart.measure?r[chart.measure]:null;
+    if(rawMv==null||rawMv===""||!isFinite(Number(rawMv))){
+      if(chart.denominator&&r[chart.denominator]!=null)
+        g.den+=Number(r[chart.denominator])||0;
+      return;
+    }
+    const mv=Number(rawMv);
+    g.n+=1; g.sum+=mv; g.last=mv;
     g.max=g.max==null?mv:Math.max(g.max,mv);
     g.min=g.min==null?mv:Math.min(g.min,mv);
     if(chart.entity&&r[chart.entity]!=null)
       g.perEntity[String(r[chart.entity])]=mv;
     g.den+=chart.denominator?Number(r[chart.denominator]||0):0;
-    g.count+=1;
+    if(chart.measure)g.distinct.add(String(r[chart.measure]));
     if(CFG.priceCol&&CFG.qtyCol&&chart.measure){
       const gross=Number(r[CFG.priceCol]||0)*Number(r[CFG.qtyCol]||0);
       let frac=Number(r[chart.measure]||0); if(Math.abs(frac)>1)frac/=100;
@@ -509,9 +565,10 @@ function aggregate(rows, chart){
   let entries=[...groups.entries()].map(([label,g])=>{
     let value;
     if(chart.aggregation==="count") value=g.count;
+    else if(chart.aggregation==="nunique") value=g.distinct.size;
     else if(chart.aggregation==="weighted_mean")
       value=g.gross?g.discAmt/g.gross*100:0;
-    else if(chart.aggregation==="mean") value=g.count?g.sum/g.count:0;
+    else if(chart.aggregation==="mean") value=g.n?g.sum/g.n:0;
     else if(chart.aggregation==="max") value=g.max==null?0:g.max;
     else if(chart.aggregation==="min") value=g.min==null?0:g.min;
     else if(chart.aggregation==="last"){
@@ -531,19 +588,22 @@ function aggregate(rows, chart){
     entries.sort((a,b)=>a.label.localeCompare(b.label));
     return entries;
   }
-  if(chart.order&&chart.order.length){
-    const rank={}; chart.order.forEach((v,i)=>rank[v]=i);
-    entries.sort((a,b)=>(rank[a.label]??999)-(rank[b.label]??999));
-  } else entries.sort((a,b)=>b.value-a.value);
+  // Re-rank on the FILTERED rows: a frozen unfiltered order hid
+  // groups that become top after filtering.
+  entries.sort((a,b)=>b.value-a.value);
   const top=entries.slice(0,10);
   if(entries.length>10&&(chart.aggregation==="sum"
       ||chart.aggregation==="count")&&chart.purpose==="share"){
-    top.push({label:"Other",
-      value:entries.slice(10).reduce((s,e)=>s+e.value,0)});
+    const tail=entries.slice(10).reduce((s,e)=>s+e.value,0);
+    const existing=top.find(e=>e.label==="Other");
+    if(existing) existing.value+=tail;
+    else top.push({label:"Other",value:tail});
   }
   return top;
 }
 function fmtValue(v, chart){
+  if(chart&&["count","distribution","nunique"].includes(chart.aggregation))
+    return fmt(v);  // record counts: never % or currency
   if(chart&&chart.valueFormat==="percent")
     return Number(v||0).toLocaleString("en-IN",{minimumFractionDigits:1,maximumFractionDigits:1})+"%";
   const money=chart&&CFG.currencySymbol&&/sales|profit|revenue|amount|price|salary|cost|fees|close|open|high|low/i.test(chart.measure||"")?CFG.currencySymbol:"";
@@ -572,39 +632,60 @@ function wrapLabel(ctx,label,maxWidth){
   return lines.length<=2&&lines.every(l=>ctx.measureText(l).width<=maxWidth)
     ? lines : null;
 }
+function xLabelStride(count){
+  // More than 18 labels: show a subset (about 12) instead of an
+  // unreadable wall of rotated text. Bars/points still show all.
+  return count>18?Math.ceil(count/12):1;
+}
+function xLabelIndices(count,stride){
+  if(stride<=1) return Array.from({length:count},(_,i)=>i);
+  const idx=[];
+  for(let i=0;i<count;i+=stride) idx.push(i);
+  const last=count-1;
+  if(idx[idx.length-1]!==last){
+    // Always label the last point; replace the previous label when
+    // it would sit too close to it.
+    if(last-idx[idx.length-1]>=Math.ceil(stride/2)) idx.push(last);
+    else idx[idx.length-1]=last;
+  }
+  return idx;
+}
 function xLabelLayout(ctx,labels,step){
-  // Decide from measured widths: horizontal if it fits, two wrapped
-  // lines for multi-word labels, ellipsis when the slot is usable, and
-  // rotation only for genuinely narrow slots. padB is derived from the
-  // rotated label's vertical extent (width*sin(angle)) plus clearance,
-  // so a rotated label can never run past the canvas bottom.
+  // Decide from measured widths of the labels actually shown:
+  // horizontal if it fits, two wrapped lines for multi-word labels,
+  // otherwise ROTATE the full label — long category names are never
+  // ellipsis-truncated into meaninglessness. padB is derived from
+  // the rotated label's vertical extent (width*sin(angle)) plus
+  // clearance, so a rotated label can never run past the canvas
+  // bottom; the canvas grows instead.
   ctx.font="12.5px Arial";
-  const slot=Math.max(step-6,20);
-  const widths=labels.map(l=>ctx.measureText(String(l)).width);
+  const stride=xLabelStride(labels.length);
+  const shown=xLabelIndices(labels.length,stride)
+    .map(i=>labels[i]);
+  const slot=Math.max(step*stride-6,20);
+  const widths=shown.map(l=>ctx.measureText(String(l)).width);
   if(Math.max(...widths,0)<=slot)
-    return {mode:"horizontal",padB:36,angle:0};
-  const wrapped=labels.map(l=>wrapLabel(ctx,l,slot));
+    return {mode:"horizontal",padB:36,angle:0,stride};
+  const wrapped=shown.map(l=>wrapLabel(ctx,l,slot));
   if(wrapped.every(Boolean))
-    return {mode:"wrapped",padB:52,angle:0,wrapped};
-  if(step>=48)
-    return {mode:"truncated",padB:36,angle:0};
+    return {mode:"wrapped",padB:52,angle:0,wrapped,stride};
   const angle=-0.6;
-  const shown=labels.map(l=>fitLabel(ctx,l,150));
-  const extent=Math.max(...shown.map(l=>ctx.measureText(l).width),0)
-    *Math.sin(Math.abs(angle));
-  return {mode:"rotated",padB:Math.ceil(extent)+30,angle};
+  const extent=Math.max(...widths,0)*Math.sin(Math.abs(angle));
+  return {mode:"rotated",padB:Math.ceil(extent)+30,angle,stride};
 }
 function drawXLabels(ctx,labels,centers,axisY,layout,canvasW){
   ctx.fillStyle=layout.ink; ctx.font="12.5px Arial";
-  labels.forEach((label,i)=>{
-    const x=centers[i];
+  const indices=xLabelIndices(labels.length,layout.stride||1);
+  indices.forEach((i,k)=>{
+    const label=labels[i], x=centers[i];
     if(layout.mode==="wrapped"){
       ctx.textAlign="center";
-      layout.wrapped[i].forEach((line,j)=>
+      layout.wrapped[k].forEach((line,j)=>
         ctx.fillText(line,x,axisY+17+j*15));
     } else if(layout.mode==="rotated"){
-      const shown=fitLabel(ctx,label,150);
-      const reach=ctx.measureText(shown).width*Math.cos(Math.abs(layout.angle));
+      const shown=String(label);
+      const reach=ctx.measureText(shown).width
+        *Math.cos(Math.abs(layout.angle));
       // Keep the whole rotated label inside the canvas horizontally.
       const anchor=Math.min(Math.max(x,reach+4),canvasW-4);
       ctx.save(); ctx.translate(anchor,axisY+10);
@@ -612,10 +693,7 @@ function drawXLabels(ctx,labels,centers,axisY,layout,canvasW){
       ctx.fillText(shown,0,0); ctx.restore();
     } else {
       ctx.textAlign="center";
-      const slot=centers.length>1?Math.abs(centers[1]-centers[0])-6:160;
-      ctx.fillText(layout.mode==="truncated"
-        ? fitLabel(ctx,label,Math.max(slot,20)) : String(label),
-        x,axisY+19);
+      ctx.fillText(String(label),x,axisY+19);
     }
   });
   ctx.textAlign="left";
@@ -657,7 +735,7 @@ function drawChart(canvas, entries, type, chart){
       ctx.arc(cx,cy,radius,angle,angle+slice); ctx.closePath();
       ctx.fillStyle=colorFor(e.label); ctx.fill(); angle+=slice;
       ctx.fillStyle=INK;
-      const lab=e.label.length>20?e.label.slice(0,19)+"…":e.label;
+      const lab=String(e.label);
       ctx.font="600 13px Arial";
       const legendX=narrow?Math.max(18,w/2-150):cx+radius+18;
       const legendY=narrow?cy+radius+30+i*20:42+i*20;
@@ -766,8 +844,15 @@ function drawChart(canvas, entries, type, chart){
       ctx.fillRect(padL,padT+i*bh+3,Math.max(bw,1),bh-7);
       ctx.fillStyle=INK; ctx.textAlign="right";
       ctx.font="13px Arial";
-      const lab=fitLabel(ctx,e.label,padL-14);
-      ctx.fillText(lab,padL-8,padT+i*bh+bh/2+4); ctx.textAlign="left";
+      const wrapped=wrapLabel(ctx,e.label,padL-14);
+      if(wrapped&&bh>=30){
+        wrapped.forEach((line,j)=>ctx.fillText(line,padL-8,
+          padT+i*bh+bh/2+(j-(wrapped.length-1)/2)*15+4));
+      } else {
+        ctx.fillText(fitLabel(ctx,e.label,padL-14),padL-8,
+                     padT+i*bh+bh/2+4);
+      }
+      ctx.textAlign="left";
       ctx.font="700 13px Arial";
       ctx.fillText(fmtValue(e.value,chart),padL+Math.max(bw,1)+6,padT+i*bh+bh/2+4);
     });
@@ -800,11 +885,13 @@ function drawChart(canvas, entries, type, chart){
     const bw=Math.min(step*0.62,54), x=padL+step*i+(step-bw)/2;
     ctx.fillStyle=colorFor(e.label);
     ctx.fillRect(x,Math.min(y(e.value),y(0)),bw,Math.abs(y(0)-y(e.value)));
-    ctx.fillStyle=INK; ctx.textAlign="center"; ctx.font="700 13px Arial";
-    const _vt=fmtValue(e.value,chart), _vw=ctx.measureText(_vt).width/2;
-    ctx.fillText(_vt,
-      Math.min(Math.max(x+bw/2,_vw+2),w-_vw-2),
-      Math.max(y(e.value)-6,13)); ctx.font="12.5px Arial";
+    if(step>=36){
+      ctx.fillStyle=INK; ctx.textAlign="center"; ctx.font="700 13px Arial";
+      const _vt=fmtValue(e.value,chart), _vw=ctx.measureText(_vt).width/2;
+      ctx.fillText(_vt,
+        Math.min(Math.max(x+bw/2,_vw+2),w-_vw-2),
+        Math.max(y(e.value)-6,13)); ctx.font="12.5px Arial";
+    }
     ctx.textAlign="left";
   });
   drawXLabels(ctx,entries.map(e=>e.label),
@@ -813,10 +900,11 @@ function drawChart(canvas, entries, type, chart){
 function renderFilters(){
   const wrap=document.getElementById("filters"); wrap.innerHTML="";
   CFG.filterCols.forEach(c=>{
-    const label=document.createElement("label"); label.textContent=c;
+    const label=document.createElement("label");
+    label.textContent=prettyCol(c);
     const sel=document.createElement("select"); sel.dataset.col=c;
     const selected=state.filters[c]||[];
-    sel.innerHTML='<option value="">All '+esc(c)+'</option>'+
+    sel.innerHTML='<option value="">All '+esc(prettyCol(c))+'</option>'+
       (selected.length>1?'<option value="__selected__">'+selected.length+
         ' selected in app</option>':"")+
       CFG.filterOptions[c].map(v=>'<option value="'+esc(v)+'">'+esc(v)+
@@ -826,8 +914,9 @@ function renderFilters(){
       state.filters[c]=sel.value?[sel.value]:[]; update();};
     label.appendChild(sel); wrap.appendChild(label);
   });
-  (CFG.rangeFilterCols||[]).forEach(({col,min,max})=>{
-    [["min","Min "+col],["max","Max "+col]].forEach(([key,text])=>{
+  (CFG.rangeFilterCols||[]).forEach(({col,label:rangeLabel,min,max})=>{
+    [["min","Min "+(rangeLabel||prettyCol(col))],
+     ["max","Max "+(rangeLabel||prettyCol(col))]].forEach(([key,text])=>{
       const label=document.createElement("label"); label.textContent=text;
       const input=document.createElement("input"); input.type="number";
       input.step="any"; input.placeholder=key==="min"?min:max;
@@ -838,7 +927,8 @@ function renderFilters(){
     });
   });
   if(CFG.dateCol){
-    [["dateFrom","From date"],["dateTo","To date"]].forEach(([key,text])=>{
+    [["dateFrom",(CFG.dateLabel||"Date")+" from"],
+     ["dateTo",(CFG.dateLabel||"Date")+" to"]].forEach(([key,text])=>{
       const label=document.createElement("label"); label.textContent=text;
       const input=document.createElement("input"); input.type="date";
       input.value=state[key];
@@ -847,124 +937,189 @@ function renderFilters(){
     });
   }
 }
+function kpiValues(rows,col){
+  return rows.map(r=>r[col]).filter(v=>v!=null&&v!==""&&isFinite(Number(v)))
+    .map(Number);
+}
+function kpiFormat(spec,value){
+  if(value==null||!isFinite(value)) return "—";
+  if(spec.format==="percent")
+    return value.toLocaleString("en-IN",{minimumFractionDigits:1,
+      maximumFractionDigits:1})+"%";
+  const body=!spec.exactValue&&Math.abs(value)>=100000
+    ?fmtCompact(value):fmt(value);
+  return (spec.currency||"")+body+(spec.unit?" "+spec.unit:"");
+}
+function kpiExact(spec,value){
+  if(value==null||!isFinite(value)) return "";
+  const body=spec.format==="percent"
+    ? value.toLocaleString("en-IN",{minimumFractionDigits:1,
+        maximumFractionDigits:1})+"%"
+    : (spec.currency||"")+fmt(value)+(spec.unit?" "+spec.unit:"");
+  return "exact "+body;
+}
+function evalKpi(spec,rows){
+  // Returns [label,value,detail] or null when the card has no data
+  // under the current filters (e.g. a symbol filtered out).
+  const col=spec.col, vals=col?kpiValues(rows,col):[];
+  const sum=a=>a.reduce((s,v)=>s+v,0);
+  const notes=[];
+  if(spec.unitNote) notes.push(spec.unitNote);
+  if(spec.money&&!spec.currency)
+    notes.push("source units — currency not stated");
+  const detail=(base)=>[base,...notes].filter(Boolean).join(" · ");
+  switch(spec.op){
+    case "count_rows":
+      return [spec.label,fmt(rows.length),
+        detail(fmt(rows.length)+" filtered rows")];
+    case "distinct": {
+      const seen=new Set(rows.map(r=>r[col]).filter(v=>v!=null&&v!==""));
+      return [spec.label,fmt(seen.size),
+        detail(fmt(rows.length)+" filtered rows")];
+    }
+    case "sum": case "sum_cols": case "diff_cols": {
+      let total;
+      if(spec.op==="sum"){ if(!vals.length&&rows.length) return null;
+        total=sum(vals); }
+      else {
+        const totals=(spec.cols||[]).map(c=>sum(kpiValues(rows,c)));
+        total=spec.op==="sum_cols"?sum(totals)
+          : totals[0]-sum(totals.slice(1));
+      }
+      return [spec.label,kpiFormat(spec,total),
+        detail(kpiExact(spec,total))];
+    }
+    case "mean": case "median": {
+      if(!vals.length) return null;
+      let value, weighted=false;
+      if(spec.weightCol){
+        let num=0,den=0;
+        rows.forEach(r=>{const v=Number(r[col]),w=Number(r[spec.weightCol]);
+          if(isFinite(v)&&isFinite(w)&&w>0){num+=v*w;den+=w;}});
+        if(!den) return null;
+        value=num/den; weighted=true;
+      } else if(spec.op==="median"){
+        const sorted=[...vals].sort((a,b)=>a-b), mid=sorted.length>>1;
+        value=sorted.length%2?sorted[mid]
+          :(sorted[mid-1]+sorted[mid])/2;
+      } else value=sum(vals)/vals.length;
+      value*=Number(spec.scale||1);
+      const lo=Math.min(...vals)*Number(spec.scale||1),
+            hi=Math.max(...vals)*Number(spec.scale||1);
+      const binaryRate=spec.format==="percent"
+        && vals.every(v=>v===0||v===1);
+      const base=weighted
+        ? "weighted by "+prettyCol(spec.weightCol)
+        : binaryRate
+          ? fmt(vals.filter(v=>v===1).length)+" of "
+            +fmt(vals.length)+" records"
+          : spec.detailMode==="per_record"
+            ? "per record · exact "+kpiFormat(spec,value)
+            : spec.detailMode==="median"
+              ? "middle value · "+fmt(vals.length)+" records"
+              : "range "+kpiFormat(spec,lo)+"–"+kpiFormat(spec,hi)
+                +" · "+fmt(vals.length)+" records";
+      return [spec.label,kpiFormat(spec,value),detail(base)];
+    }
+    case "mean_per_distinct": {
+      if(!vals.length) return null;
+      const entities=new Set(rows.map(r=>r[spec.entityCol])
+        .filter(v=>v!=null&&v!=="")).size||1;
+      const value=sum(vals)/entities;
+      return [spec.label,kpiFormat(spec,value),
+        detail("per order · "+fmt(entities)+" orders")];
+    }
+    case "ratio": {
+      const den=sum(kpiValues(rows,spec.denominatorCol));
+      if(!den) return null;
+      const num=sum(vals), value=num/den*Number(spec.scale||100);
+      return [spec.label,kpiFormat(spec,value),
+        detail(fmt(num)+" of "+fmt(den)+" "
+          +prettyCol(spec.denominatorCol))];
+    }
+    case "failures": {
+      if(!vals.length) return null;
+      const failures=vals.filter(v=>v===0).length;
+      return [spec.label,fmt(failures),
+        detail((failures/vals.length*100).toFixed(1)
+          +"% did not meet it")];
+    }
+    case "discount": {
+      if(!vals.length) return null;
+      let value, weighted=false;
+      if(spec.priceCol&&spec.qtyCol){
+        let gross=0,amt=0;
+        rows.forEach(r=>{
+          const g=Number(r[spec.priceCol]||0)*Number(r[spec.qtyCol]||0);
+          let f=Number(r[col]||0); if(Math.abs(f)>1)f/=100;
+          gross+=g; amt+=g*f;});
+        if(!gross) return null;
+        value=amt/gross*100; weighted=true;
+      } else {
+        value=sum(vals)/vals.length;
+        if(Math.abs(value)<=1) value*=100;
+      }
+      return [spec.label,kpiFormat(spec,value),
+        detail(weighted?"gross-value weighted":"row average")];
+    }
+    case "category_share": {
+      const present=rows.filter(r=>r[col]!=null&&r[col]!=="");
+      if(!present.length) return null;
+      const wanted=new Set((spec.values||[]).map(v=>String(v).toLowerCase()));
+      const hit=present.filter(r=>
+        wanted.has(String(r[col]).toLowerCase())).length;
+      if(!hit) return null;
+      return [spec.label,kpiFormat(spec,hit/present.length*100),
+        detail(fmt(hit)+" of "+fmt(present.length)+" records")];
+    }
+    case "latest_for_entity": {
+      const mine=rows.filter(r=>String(r[spec.entityCol])===
+        String(spec.entityValue)&&r[col]!=null&&isFinite(Number(r[col])));
+      if(!mine.length) return null;
+      const sorted=[...mine].sort((a,b)=>String(
+        spec.dateCol?a[spec.dateCol]:"").localeCompare(String(
+        spec.dateCol?b[spec.dateCol]:"")));
+      const last=sorted[sorted.length-1];
+      return [spec.label,kpiFormat(spec,Number(last[col])),
+        detail(spec.dateCol?"latest on "+String(last[spec.dateCol]).slice(0,10)
+          :"latest value")];
+    }
+    case "latest_per_entity_list":
+    case "latest_per_entity_sum": {
+      const sorted=[...rows].sort((a,b)=>String(
+        spec.dateCol?a[spec.dateCol]:"").localeCompare(String(
+        spec.dateCol?b[spec.dateCol]:"")));
+      const per=new Map();
+      sorted.forEach(r=>{
+        if(r[col]==null||!isFinite(Number(r[col]))) return;
+        const key=spec.entityCol?String(r[spec.entityCol]):"all";
+        per.set(key,Number(r[col]));});
+      if(!per.size) return null;
+      if(spec.op==="latest_per_entity_sum"){
+        const total=sum([...per.values()]);
+        return [spec.label,kpiFormat(spec,total),
+          detail("latest per "+prettyCol(spec.entityCol)
+            +", summed · "+fmt(per.size)+" entities")];
+      }
+      const entries=[...per.entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+      const shown=entries.slice(0,6).map(([k,v])=>
+        k+" "+kpiFormat(spec,v)).join(" · ");
+      return [spec.label,fmt(entries.length)+" "
+          +prettyCol(spec.entityCol).toLowerCase()+"s",
+        detail(shown+(entries.length>6
+          ?" · +"+(entries.length-6)+" more":""))];
+    }
+    default: return null;
+  }
+}
 function renderKpis(rows){
-  const hasOrder=!!CFG.orderIdCol;
-  const orderCount=hasOrder?new Set(rows.map(r=>r[CFG.orderIdCol])).size:rows.length;
-  const cards=[[hasOrder?"Orders":"Records",fmt(orderCount),
-    fmt(rows.length)+" filtered rows"]];
-  const find=h=>CFG.numericCols.find(c=>c.toLowerCase().includes(h));
-  const clean=c=>String(c).replace(/\\s*\\(derived\\)/i,"*");
-  const sym=CFG.currencySymbol||"";
-  const money=c=>/sales|profit|revenue|amount|price|salary|cost|fees|close|open|high|low/i
-    .test(String(c||""))?sym:"";
-  let total=0;
-  if(CFG.measure){
-    total=rows.reduce((s,r)=>s+Number(r[CFG.measure]||0),0);
-    if(CFG.measureKind==="binary"){
-      const rate=rows.length?total/rows.length*100:0;
-      cards.push([clean(CFG.measure)+" rate",rate.toFixed(1)+"%",
-        fmt(total)+" of "+fmt(rows.length)+" records"]);
-      cards.push([clean(CFG.measure)+" failures",
-        fmt(rows.length-total),
-        (rows.length?(100-rate).toFixed(1):"0")+"% did not meet it"]);
-    } else if(CFG.measureKind==="flow"){
-      cards.push(["Total "+clean(CFG.measure),
-        money(CFG.measure)+fmtCompact(total),
-        "exact "+money(CFG.measure)+fmt(total)]);
-    } else if(CFG.measureKind==="cumulative"){
-      const per={}; rows.forEach(r=>{
-        const e=CFG.entityCol?String(r[CFG.entityCol]):"all";
-        per[e]=Number(r[CFG.measure]||0);});
-      const latest=Object.values(per).reduce((a,b)=>a+b,0);
-      cards.push(["Latest "+clean(CFG.measure),fmtCompact(latest),
-        "exact "+fmt(latest)+" (latest per entity)"]);
-      total=latest;
-    } else {
-      const avg=rows.length?total/rows.length:0;
-      cards.push(["Average "+clean(CFG.measure),money(CFG.measure)+fmt(avg),
-        "range "+money(CFG.measure)+fmt(Math.min(...rows.map(r=>Number(r[CFG.measure]||0))))
-        +"–"+money(CFG.measure)+fmt(Math.max(...rows.map(r=>Number(r[CFG.measure]||0))))]);
-    }
-  }
-  const profit=find("profit");
-  if(profit&&profit!==CFG.measure){
-    const p=rows.reduce((s,r)=>s+Number(r[profit]||0),0);
-    cards.push(["Total "+clean(profit),money(profit)+fmtCompact(p),
-      "exact "+money(profit)+fmt(p)]);
-    if(total) cards.push(["Profit margin",(p/total*100).toFixed(1)+"%",
-      "profit per 100 of "+clean(CFG.measure)]);
-  }
-  if(CFG.measure&&rows.length&&CFG.measureKind==="flow")
-    cards.push([hasOrder?"Avg order value":"Average "+clean(CFG.measure),
-                money(CFG.measure)+fmt(total/Math.max(orderCount,1)),
-                "per "+(hasOrder?"order":"record")]);
-  const discount=find("discount");
-  if(discount&&rows.length){
-    let avg,weighted=false;
-    if(CFG.priceCol&&CFG.qtyCol){
-      let gross=0,amt=0;
-      rows.forEach(r=>{const g=Number(r[CFG.priceCol]||0)*Number(r[CFG.qtyCol]||0);
-        let f=Number(r[discount]||0); if(Math.abs(f)>1)f/=100;
-        gross+=g; amt+=g*f;});
-      avg=gross?amt/gross*100:0; weighted=true;
-    } else {
-      avg=rows.reduce((s,r)=>s+Number(r[discount]||0),0)/rows.length;
-      if(Math.abs(avg)<=1) avg*=100;
-    }
-    cards.push([(weighted?"Weighted avg discount":"Avg discount"),
-                avg.toFixed(1)+"%",weighted?"gross-value weighted":"row average"]);
-  }
-  const quantity=CFG.numericCols.find(c=>/quantity|qty|units/i.test(c));
-  if(quantity&&quantity!==CFG.measure&&cards.length<6){
-    const qTotal=rows.reduce((s,r)=>s+Number(r[quantity]||0),0);
-    cards.push(["Total "+clean(quantity),fmtCompact(qTotal),
-      "exact "+fmt(qTotal)]);}
-  // Thin KPI rows (tickets/ops): latest-month volume with partial
-  // label, high-priority share, top-category share — from columns
-  // actually present, mirroring the Python dashboard KPIs.
-  if(cards.length<6&&CFG.dateCol&&rows.length){
-    const counts={}; let maxDate="";
-    rows.forEach(r=>{const d=String(r[CFG.dateCol]||"").slice(0,10);
-      if(d){counts[d.slice(0,7)]=(counts[d.slice(0,7)]||0)+1;
-        if(d>maxDate)maxDate=d;}});
-    const months=Object.keys(counts).sort();
-    if(months.length>=2){
-      const period=months[months.length-1];
-      const prev=months[months.length-2];
-      const dim=new Date(+period.slice(0,4),+period.slice(5,7),0)
-        .getDate();
-      const partial=+maxDate.slice(8,10)<dim;
-      cards.push(["Records in "+period+(partial?" (partial)":""),
-        fmt(counts[period]),
-        "previous month "+prev+": "+fmt(counts[prev])+" records"
-        +(partial?"; "+period+" is partial (to "+maxDate+"), volume "
-          +"not directly comparable with the full previous month":"")]);
-    }
-  }
-  if(cards.length<6){
-    const pcol=CFG.columns.find(c=>/priority/i.test(c));
-    if(pcol&&rows.length){
-      const high=rows.filter(r=>["high","urgent","critical","p1",
-        "highest"].includes(String(r[pcol]||"").toLowerCase())).length;
-      if(high)cards.push(["High priority share",
-        (high/rows.length*100).toFixed(1)+"%",
-        fmt(high)+" of "+fmt(rows.length)+" records"]);
-    }
-  }
-  if(cards.length<6&&CFG.filterCols.length&&rows.length){
-    const col=CFG.filterCols.find(c=>!/currency|source/i.test(c));
-    if(col){
-      const counts={};
-      rows.forEach(r=>{const v=String(r[col]??"");
-        if(v)counts[v]=(counts[v]||0)+1;});
-      const top=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];
-      if(top)cards.push(["Top "+clean(col)+" share",
-        (top[1]/rows.length*100).toFixed(1)+"%",
-        "'"+top[0]+"' is "+fmt(top[1])+" of "+fmt(rows.length)
-        +" records"]);
-    }
-  }
-  document.getElementById("kpis").innerHTML=cards.slice(0,6).map(
+  // Specs are selected in Python (dashboard_kpi_specs) so filtered
+  // cards stay domain-correct: units/currency only when stated,
+  // call funnel + rates, latest close per symbol, secondary
+  // measures — never Records + average + top-share filler.
+  const cards=(CFG.kpiSpecs||[]).map(spec=>evalKpi(spec,rows))
+    .filter(Boolean);
+  document.getElementById("kpis").innerHTML=cards.map(
     ([label,value,exact])=>'<div class="kpi"><span>'+esc(label)+
     '</span><b>'+esc(value)+'</b><small>'+esc(exact||"")+
     '</small></div>').join("");
@@ -982,7 +1137,7 @@ function renderCharts(rows){
       ' Default: '+esc(chart.defaultChart)+'.</p>';
     const entries=aggregate(rows,chart);
     if(state.chartTypes[i]==="Table"){
-      const groupLabel=chart.groupBy==="__month__"?"Month":chart.groupBy;
+      const groupLabel=chart.groupByLabel||prettyCol(chart.groupBy);
       if(entries.series){
         card.innerHTML+="<table><tr><th>"+esc(groupLabel)+"</th>"+
           entries.series.map(s=>"<th>"+esc(s)+"</th>").join("")+
@@ -1011,7 +1166,7 @@ function renderTable(rows){
     "Showing "+Math.min(rows.length,100)+" of "+fmt(rows.length)+
     " filtered rows ("+fmt(CFG.embeddedRows)+" embedded of "+
     fmt(CFG.totalRows)+" total).";
-  const head="<tr>"+CFG.columns.map(c=>'<th class="'+(CFG.numericCols.includes(c)?"num":"")+'">'+esc(prettyHead(c))+"</th>").join("")+"</tr>";
+  const head="<tr>"+CFG.columns.map(c=>'<th class="'+(CFG.numericCols.includes(c)?"num":"")+'">'+esc(prettyCol(c))+"</th>").join("")+"</tr>";
   const body=rows.slice(0,100).map(r=>"<tr>"+CFG.columns.map(
     c=>'<td class="'+(typeof r[c]==="number"?"num":"")+'">'+fmtCell(r[c],c,r)+"</td>").join("")+"</tr>").join("");
   document.getElementById("tableWrap").innerHTML=
@@ -1025,11 +1180,19 @@ function update(){
     :"None — showing all data")+" &nbsp;|&nbsp; <b>"+fmt(rows.length)+
     "</b> of "+fmt(CFG.embeddedRows)+" rows";
   saveStateToHash();
+  const summary=document.getElementById("filterSummary");
+  if(summary) summary.textContent="🔎 Filters"
+    +(parts.length?" — "+parts.length+" active":"");
   renderKpis(rows); renderCharts(rows); renderTable(rows);
 }
 document.getElementById("subtitle").textContent=
   "Generated "+CFG.generated+" · "+fmt(CFG.totalRows)+
   " rows analyzed · single-file interactive dashboard (works offline)"+
+  (CFG.embeddedRows<CFG.totalRows
+    ? " · WARNING: interactive filters/KPIs use a systematic sample of "
+      +fmt(CFG.embeddedRows)+" of "+fmt(CFG.totalRows)
+      +" rows, so filtered totals are sample totals, not full-file totals"
+    : "")+
   (CFG.derivedNote?" · "+CFG.derivedNote:"");
 ["wrong","future","actions"].forEach(key=>{
   document.getElementById(key).innerHTML=
@@ -1075,7 +1238,7 @@ function prettyHead(c){return String(c).replace(/_/g," ")
  .replace(/\\b\\w/g,ch=>ch.toUpperCase());}
 function fmtCell(v,col,row){
  if(typeof v!=="number") return esc(v==null?"":v);
- if(/pct|percent|margin|rate|share/i.test(col))
+ if(!/rental[_ ]rate/i.test(col)&&/pct|percent|margin|rate|share/i.test(col))
   return v.toLocaleString("en-IN",{minimumFractionDigits:1,
    maximumFractionDigits:1})+"%";
  const measureMoney=row&&/sales|profit|revenue|amount|price|salary|cost|fees|close|open|high|low/i.test(String(row.measure||""));
@@ -1175,7 +1338,13 @@ document.getElementById("customCharts").innerHTML=
  if(c.text_size)document.body.style.fontSize=
   Math.max(14,Math.min(19,Number(c.text_size)))+"px";
 })();
-loadInitialState(); renderFilters(); update();
+loadInitialState(); renderFilters();
+// Mobile: filters start collapsed so KPIs/charts are above the fold;
+// the summary still shows how many filters are active.
+if(window.matchMedia&&window.matchMedia("(max-width:640px)").matches){
+  const details=document.getElementById("filterDetails");
+  if(details) details.removeAttribute("open");}
+update();
 window.addEventListener("resize",update);
 </script>
 </body>

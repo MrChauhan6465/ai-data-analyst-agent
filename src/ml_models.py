@@ -660,7 +660,7 @@ def _ml_forecast_comparison_uncached(
                   "backtest_mape_pct": (None if _bench.empty or
                                         pd.isna(_bench.iloc[0]["backtest_mape_pct"])
                                         else float(_bench.iloc[0]["backtest_mape_pct"]))})
-    if float(best_row["backtest_mape_pct"]) > MAX_TRUSTED_MAPE_PCT:
+    if float(best_row["backtest_mape_pct"]) >= MAX_TRUSTED_MAPE_PCT:
         # Every model missed by more than the actual value on the
         # backtest: a forecast number here would be fiction. Refuse
         # honestly, keep the leaderboard as evidence.
@@ -669,7 +669,7 @@ def _ml_forecast_comparison_uncached(
                 f"Forecast refused for {pretty_label(measure)}: even "
                 f"the best model ({best}) missed the last 3 months by "
                 f"MAPE {float(best_row['backtest_mape_pct']):.1f}% "
-                f"(> {MAX_TRUSTED_MAPE_PCT:.0f}%), so its future "
+                f"(>= {MAX_TRUSTED_MAPE_PCT:.0f}%), so its future "
                 "numbers cannot be trusted for planning. The history "
                 "changed regime (e.g. a wave/peak that has passed) — "
                 "use the latest level and recent trend, and re-check "

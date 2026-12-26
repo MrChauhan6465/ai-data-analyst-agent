@@ -69,7 +69,7 @@ from src.ui_style import (DEFAULT_TEXT_SIZE, FONT_COLOR_PRESETS, FONTS,
                           contrast_ratio, is_readable, resolve_font_color,
                           DashboardCustomization, image_data_uri)
 
-BUILD_ID = "2026-12-26 localhost-defects-fix2"
+BUILD_ID = "2026-12-26 visual-exports-final"
 st.set_page_config(page_title="AI Data Analyst Agent", layout="wide",
                    initial_sidebar_state="auto")
 st.session_state.setdefault("page", "upload")
@@ -605,10 +605,37 @@ def page_upload():
             "limits, credentials stay in this session only and are "
             "never saved or logged. Use a dedicated read-only database "
             "user. Public deployments block private/local hosts.")
+        # Stale-state guard: a source change (new file / demo / type
+        # switch / clear) must not leave the previous database's
+        # tables, selected table, feedback or SELECT query behind —
+        # a stale query silently overrode the picked table, so the
+        # preview did not match the label. Pending flags are applied
+        # here, before the widgets below are created.
+        if st.session_state.pop("db_reset_pending", None):
+            for _k in ("db_tables", "db_table", "db_table_pending",
+                       "db_sql"):
+                st.session_state.pop(_k, None)
+            if not st.session_state.pop("db_keep_feedback", None):
+                st.session_state.pop("db_feedback", None)
+        if st.session_state.pop("db_clear_sql_pending", None):
+            st.session_state.pop("db_sql", None)
+
+        def _db_type_changed():
+            for _k in ("db_tables", "db_table", "db_table_pending",
+                       "db_feedback", "db_sql", "db_source_label",
+                       "db_source_fingerprint", "db_sqlite_bytes"):
+                st.session_state.pop(_k, None)
+
+        def _db_table_changed():
+            # Picking a table manually wins over a stale query.
+            if st.session_state.get("db_table") not in (
+                    None, "(use my query)"):
+                st.session_state.pop("db_sql", None)
+
         _db_type = st.selectbox(
             "Database type",
             ["SQLite file / demo", "PostgreSQL", "MySQL"],
-            key="db_type")
+            key="db_type", on_change=_db_type_changed)
         _db_limit = st.slider("Maximum rows to load", 1_000, 500_000,
                               100_000, step=1_000, key="db_limit")
         _db_sql = st.text_area(
@@ -625,7 +652,8 @@ def page_upload():
             st.session_state.pop("db_table", None)
         _db_table = st.selectbox(
             "…or pick a table", ["(use my query)"] + _db_tables,
-            key="db_table") if _db_tables else "(use my query)"
+            key="db_table", on_change=_db_table_changed) \
+            if _db_tables else "(use my query)"
 
         def _db_run(fetch_tables=False):
             if not _captcha_ok(_captcha):
@@ -642,15 +670,22 @@ def page_upload():
                         st.session_state["db_tables"] = _tables
                         if _tables:
                             st.session_state["db_table_pending"] = _tables[0]
+                        st.session_state["db_clear_sql_pending"] = True
                         st.session_state["db_feedback"] = (
                             f"Found {len(_tables)} table(s): "
                             + ", ".join(_tables)
-                            + ". First table selected — press Analyze.")
+                            + ". First table selected — press Analyze "
+                            "(previous query cleared so the preview "
+                            "matches the selected table).")
                         st.rerun()
                     _sql = _db_sql.strip() or (
                         table_select_sql(_db_table, "sqlite")
                         if _db_table != "(use my query)" else "")
-                    _result = sqlite_query(_src, _sql, _db_limit)
+                    _result = sqlite_query(
+                        _src, _sql, _db_limit,
+                        source_label=st.session_state.get(
+                            "db_source_label")
+                        or "SQLite (uploaded file)")
                 else:
                     _dialect = ("postgresql" if _db_type == "PostgreSQL"
                                 else "mysql")
@@ -664,10 +699,13 @@ def page_upload():
                         st.session_state["db_tables"] = _tables
                         if _tables:
                             st.session_state["db_table_pending"] = _tables[0]
+                        st.session_state["db_clear_sql_pending"] = True
                         st.session_state["db_feedback"] = (
                             f"Connected. Found {len(_tables)} table(s): "
                             + ", ".join(_tables)
-                            + ". First table selected — press Analyze.")
+                            + ". First table selected — press Analyze "
+                            "(previous query cleared so the preview "
+                            "matches the selected table).")
                         st.rerun()
                     _sql = _db_sql.strip() or (
                         table_select_sql(_db_table, _dialect)
@@ -680,30 +718,53 @@ def page_upload():
             if _result.df.empty:
                 st.warning("Query returned no rows.")
                 return
+            _loaded = (f"table {_db_table}"
+                       if not _db_sql.strip()
+                       and _db_table != "(use my query)"
+                       else "custom query")
+            _db_name = (f"Database: {_result.source_label} · {_loaded}"
+                        + (" (truncated at row limit)"
+                           if _result.truncated else ""))
             clear_derived(st.session_state)
             st.session_state["dashboard_df"] = clean(_result.df)
-            st.session_state["dashboard_name"] = (
-                f"Database: {_result.source_label}"
-                + (" (truncated at row limit)" if _result.truncated
-                   else ""))
+            st.session_state["dashboard_name"] = _db_name
             st.session_state["page"] = "dashboard"
             st.rerun()
 
         if _db_type.startswith("SQLite"):
             _sqlite_file = st.file_uploader(
                 "SQLite database file (.db/.sqlite)",
-                type=["db", "sqlite", "sqlite3"], key="db_sqlite_file")
+                type=["db", "sqlite", "sqlite3"],
+                key=f"db_sqlite_file_"
+                    f"{st.session_state.get('uploader_nonce', 0)}")
             if _sqlite_file is not None:
-                st.session_state["db_sqlite_bytes"] = \
-                    _sqlite_file.getvalue()
+                _bytes = _sqlite_file.getvalue()
+                _fp = fingerprint(_bytes, _sqlite_file.name)
+                if st.session_state.get("db_source_fingerprint") != _fp:
+                    st.session_state["db_sqlite_bytes"] = _bytes
+                    st.session_state["db_source_fingerprint"] = _fp
+                    st.session_state["db_source_label"] = \
+                        f"SQLite file · {_sqlite_file.name}"
+                    st.session_state["db_reset_pending"] = True
+                    st.session_state["db_keep_feedback"] = True
+                    st.session_state["db_feedback"] = (
+                        f"Loaded {_sqlite_file.name} — press List "
+                        "tables, then Analyze database data.")
+                    st.rerun()
+                st.session_state["db_sqlite_bytes"] = _bytes
             _dc1, _dc2 = st.columns(2)
             if _dc1.button("Load synthetic demo database",
                            key="db_demo"):
                 st.session_state["db_sqlite_bytes"] = demo_sqlite_bytes()
+                st.session_state["db_source_fingerprint"] = "demo"
+                st.session_state["db_source_label"] = \
+                    "SQLite demo database (synthetic)"
                 st.session_state["db_tables"] = ["sales"]
                 st.session_state["db_table_pending"] = "sales"
+                st.session_state["db_clear_sql_pending"] = True
                 st.session_state["db_feedback"] = (
-                    "Demo database ready — table 'sales' selected. "
+                    "Demo database ready — table 'sales' selected "
+                    "(previous query cleared). "
                     "Press Analyze database data.")
                 st.rerun()
             if _dc2.button("List tables", key="db_list_sqlite"):
@@ -730,9 +791,16 @@ def page_upload():
             _db_run()
         if _ac2.button("Clear database credentials", key="db_clear"):
             for _k in ("db_host", "db_name", "db_user", "db_password",
-                       "db_sqlite_bytes", "db_tables", "db_sql"):
+                       "db_sqlite_bytes", "db_tables", "db_sql",
+                       "db_table", "db_table_pending",
+                       "db_source_label", "db_source_fingerprint"):
                 st.session_state.pop(_k, None)
-            st.success("Database credentials cleared from this session.")
+            st.session_state["db_reset_pending"] = True
+            st.session_state["db_keep_feedback"] = True
+            st.session_state["db_feedback"] = (
+                "Database credentials and selection cleared from "
+                "this session.")
+            st.rerun()
 
     if st.session_state.get("dashboard_df") is not None:
         st.info(f"Already submitted: {st.session_state.get('dashboard_name')} "
@@ -1202,25 +1270,26 @@ def page_dashboard():
     bullets = bullet_insights(df, horizon=horizon, measure=fc_measure)
     st.subheader("💡 Insights")
     render_scope()
-    # Cap each column at 4 lines: weather had 2 wrong vs 8 future
-    # lines, leaving the first column mostly blank and squeezing
-    # the rest. Overflow stays available in the expander below.
+    # Cap wrong/actions at 4 lines for balance, but Future insights
+    # shows EVERY forecast month — capping it hid months the user
+    # selected with the horizon control.
     _insight_overflow = []
     b1, b2, b3 = st.columns(3)
-    for _col, _head, _lines, _empty in (
+    for _col, _head, _lines, _empty, _cap in (
             (b1, "**⚠️ What is wrong**", bullets["wrong"],
-             "No problem detected in this data."),
+             "No problem detected in this data.", 4),
             (b2, "**🔮 Future insights**", bullets["future"],
-             "No forecast insight for this data yet."),
+             "No forecast insight for this data yet.", None),
             (b3, "**✅ What to do**", bullets["actions"],
-             "No action needed right now — keep monitoring.")):
+             "No action needed right now — keep monitoring.", 4)):
         _clean_lines = [str(x).strip() for x in (_lines or [])
                         if str(x).strip()]
-        _insight_overflow.extend(_clean_lines[4:])
+        _shown = _clean_lines if _cap is None else _clean_lines[:_cap]
+        _insight_overflow.extend(_clean_lines[len(_shown):])
         with _col:
             with st.container(border=True):
                 st.markdown(_head)
-                for line in _clean_lines[:4] or [_empty]:
+                for line in _shown or [_empty]:
                     st.write("•", line)
     with st.expander("Key numbers behind these insights"):
         for line in _insight_overflow:
