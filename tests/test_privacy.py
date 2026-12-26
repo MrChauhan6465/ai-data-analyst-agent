@@ -90,6 +90,12 @@ class TestPrivacy(unittest.TestCase):
                 # report.py writes only into an in-memory BytesIO writer.
                 if path.name == "report.py" and ".to_excel(" in line:
                     continue
+                # Power BI pack/PBIP: to_csv() with no path returns a
+                # string written into an in-memory zip the user
+                # downloads (privacy-warned); never a disk path.
+                if path.name in ("powerbi.py", "powerbi_pbip.py") \
+                        and ".to_csv(index=False)" in line:
+                    continue
                 offenders.append(f"{path.name}:{i}: {line.strip()}")
         self.assertEqual(offenders, [])
 

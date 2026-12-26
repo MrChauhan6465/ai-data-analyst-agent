@@ -312,6 +312,8 @@ def monthly_series(df: pd.DataFrame, measure: str | None = None,
         return pd.DataFrame()
     out = pd.DataFrame({"month": pd.to_datetime(series.index),
                         "value": series.values.astype(float)})
+    _partials = set(period_coverage(df).get("partial_periods") or [])
+    out["partial"] = out["month"].dt.strftime("%Y-%m").isin(_partials)
     out = out.sort_values("month").reset_index(drop=True)
     if agg == "sum":
         factors = partial_month_scale(df)

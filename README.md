@@ -1,6 +1,6 @@
 # AI Data Analyst Agent
 
-### Upload any Excel/CSV. Get KPIs, a dashboard, insights, root-cause analysis, Q&A and a backtested forecast — without writing code.
+### Upload Excel/CSV or query a read-only database. Get KPIs, a dashboard, insights, root-cause analysis, Q&A and a backtested forecast — without writing code.
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-app-FF4B4B?logo=streamlit&logoColor=white)](https://streamlit.io/)
@@ -10,6 +10,11 @@
 **Live demo:** https://ai-data-agent-pro.streamlit.app/  
 **Repository:** https://github.com/MrChauhan6465/ai-data-analyst-agent  
 **Built by:** [Vijaykumar Chauhan](https://www.linkedin.com/in/vijaykumarchauhan/) — Data Analyst & Data Science
+
+> **Verified proof:** 362 automated tests · 22/22 dataset/domain audit ·
+> exact call-center reconciliation (248,373 incoming = 221,234 answered
+> + 27,139 abandoned) · large-data benchmark in
+> `scripts/benchmark_large.py` · live demo verified end-to-end.
 
 > **The differentiator:** this is not a chart generator that sums every numeric
 > column. It detects what each measure *means* — flows are summed, rates and
@@ -73,6 +78,54 @@ Upload your own `.xlsx`, `.xls` or `.csv`, or try a built-in sample:
 
 <sub>These are clearly marked placeholders until real screenshots are captured.
 Capture instructions: [`docs/screenshots/README.md`](docs/screenshots/README.md).</sub>
+
+
+## Database, security and scale
+
+- **Read-only database connector** — SQLite file or built-in demo,
+  PostgreSQL and MySQL. Defence in depth: SELECT-only query
+  validation, read-only transactions/authorizer, row cap (default
+  100k, hard max 500k) with truncation flagged, statement timeout,
+  and private/local hosts blocked on public deployments (SSRF guard;
+  `ALLOW_PRIVATE_DB_HOSTS=1` for local development only). Credentials
+  live in session memory only — never saved, logged or echoed. Use a
+  dedicated read-only database user.
+- **Optional reCAPTCHA anti-bot gate** — set `RECAPTCHA_SITE_KEY` and
+  `RECAPTCHA_SECRET_KEY` in Streamlit secrets or environment to enable
+  the checkbox on submit/analyze actions; verification is server-side
+  and fails closed. With no keys configured the app runs exactly as
+  before (local/demo friendly). reCAPTCHA stops bot abuse of the live
+  app; it does not protect source code.
+- **Privacy** — uploaded/queried data is session-only, never stored or
+  logged; saved dashboard templates contain configuration only, never
+  rows; the optional LLM receives question + column names only, never
+  data rows; HTML exports embed rows so filters work offline and say
+  so — share them only with people allowed to see that data.
+- **Semantic correction** — confirm or fix detected column meanings
+  (sum / average / latest / category / date / identifier / ignore).
+- **Statistical evidence** — correlations, group-difference tests with
+  95% confidence intervals and effect sizes, A/B proportion tests.
+  Significance is labelled as association, never causal proof.
+- **Power BI exports** — pack (cleaned CSV + DAX measures + Power
+  Query M + schema + instructions) and an experimental Power BI
+  Project (.pbip folder: TMDL semantic model + PBIR report) to open
+  in Power BI Desktop, edit, save as .pbix or publish. Never a
+  renamed fake .pbix; PBIP is not Desktop-verified by the generator.
+- **Excel sheets & joins** — pick a sheet and header row; join a
+  second table on a key with matched/unmatched reconciliation and
+  duplicate-key growth warnings.
+- **Large data** — `python scripts/benchmark_large.py` measures
+  100k/500k/1M-row clean/profile/dashboard/insights/Q&A/forecast/
+  export with exact-total checks. Detection is sampled, profiling is
+  cached per dataset fingerprint, cleaning maps per distinct value,
+  and anomaly scoring samples evenly above 50k rows (stated in UI).
+  Measured 2026-12-26 (this repo, synthetic sales): 100k rows —
+  clean 1.1s, dashboard plan 3.2s, insights 6.7s, Q&A 0.3s;
+  500k — clean 5.4s, plan 7.7s, insights 9.4s, Q&A 0.6s, peak
+  423MB; 1M — clean 11.0s, plan 13.2s, insights 14.2s, Q&A 0.9s,
+  forecast 1.4s, peak 496MB, totals exact at every size. Exports are
+  the slowest stage at 1M (HTML/Excel ~64-66s) because they rebuild
+  report sections; dashboard use stays interactive.
 
 ## Key features
 

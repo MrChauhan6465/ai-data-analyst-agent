@@ -394,6 +394,24 @@ def _is_binary(df: pd.DataFrame, col: str | None) -> bool:
     return 0 < len(vals) <= 2 and set(vals) <= {0, 1, 0.0, 1.0}
 
 
+_MONEY_HINTS = ("sales", "profit", "revenue", "amount", "price",
+                "close", "open", "high", "low", "salary", "cost",
+                "fees", "avg_order_value")
+
+
+def _money_fmt(df, measure, value):
+    """Q&A numbers for money measures carry the file's currency
+    symbol (₹15.89 Cr style answers, never bare sales totals);
+    counts/rates/temperatures stay bare."""
+    text = format_number(value)
+    if measure and any(h in str(measure).lower() for h in _MONEY_HINTS):
+        sym = currency_symbol(df)
+        if sym:
+            return f"-{sym}{text[1:]}" if text.startswith("-") \
+                else f"{sym}{text}"
+    return text
+
+
 def _is_rate_measure(df: pd.DataFrame, col: str | None) -> bool:
     """Binary 0/1 or percent/rate KPI: average it, never sum it.
 
@@ -1014,7 +1032,7 @@ def evidence_answer(df: pd.DataFrame, group_col: str,
         aggregation in ("mean", "median") and measure
         and _is_rate_measure(df, measure))
     value_text = (f"{leader[rank_col]:.1f}%" if _is_pct
-                  else format_number(leader[rank_col]))
+                  else _money_fmt(df, rank_col, leader[rank_col]))
     share_text = (f" ({leader['share_pct']:.1f}% share)"
                   if pd.notna(leader.get("share_pct"))
                   and aggregation == "sum" else "")
@@ -1027,16 +1045,16 @@ def evidence_answer(df: pd.DataFrame, group_col: str,
                        f"{pretty_label(qty_col).lower()}")
     if sales_col and sales_col in table.columns:
         reasons.append(f"{pretty_label(sales_col)} "
-                       f"{format_number(leader[sales_col])}")
+                       f"{_money_fmt(df, sales_col, leader[sales_col])}")
     if price_col and f"avg_{price_col}" in table.columns:
         reasons.append(f"average {pretty_label(price_col).lower()} "
                        f"{format_number(leader[f'avg_{price_col}'])}")
     if "avg_order_value" in table.columns:
         reasons.append(f"average order value "
-                       f"{format_number(leader['avg_order_value'])}")
+                       f"{_money_fmt(df, 'avg_order_value', leader['avg_order_value'])}")
     if profit_col and profit_col in table.columns:
         reasons.append(f"{pretty_label(profit_col).lower()} "
-                       f"{format_number(leader[profit_col])}")
+                       f"{_money_fmt(df, profit_col, leader[profit_col])}")
     parts.append("Why (evidence from the data): " + ", ".join(reasons) + ".")
     if qty_col and qty_col in table.columns and rank_col != qty_col:
         qty_leader = table.loc[table[qty_col].idxmax()]
@@ -1054,7 +1072,7 @@ def evidence_answer(df: pd.DataFrame, group_col: str,
     if len(table) > 1:
         runner = table.iloc[1]
         runner_text = (f"{runner[rank_col]:.1f}%" if _is_pct
-                       else format_number(runner[rank_col]))
+                       else _money_fmt(df, rank_col, runner[rank_col]))
         parts.append(f"Next is '{runner[group_col]}' at {runner_text}.")
     parts.append("Note: this shows drivers in the data; it cannot "
                  "prove why people behaved that way.")
@@ -2121,7 +2139,8 @@ def execute_intent(intent: Intent, df: pd.DataFrame,
         and _is_rate_measure(df, measure))
 
     def fmt(v):
-        return f"{float(v):.1f}%" if is_percent else format_number(v)
+        return (f"{float(v):.1f}%" if is_percent
+                else _money_fmt(df, measure, v))
 
     # Trend / report over time
     if (intent.trend or intent.last_n_months) and prof.date_cols \
@@ -2155,7 +2174,7 @@ def execute_intent(intent: Intent, df: pd.DataFrame,
                     "is in the chart/table below.")
         else:
             total = float(series.sum())
-            text = (f"Total {label}{scope}: {format_number(total)} across "
+            text = (f"Total {label}{scope}: {fmt(total)} across "
                     f"{format_number(len(work))} rows. Monthly breakdown "
                     "is in the chart/table below.")
         return Answer(text, table,
@@ -2210,7 +2229,8 @@ def execute_intent(intent: Intent, df: pd.DataFrame,
                                "part": round(part), "total": round(total),
                                "rows": len(work)}])
         text = (f"{agg_label}{scope}: {value:.1f}% "
-                f"({format_number(part)} of {format_number(total)}).")
+                f"({_money_fmt(df, measure, part)} of "
+                f"{_money_fmt(df, measure, total)}).")
         return Answer(text, table, {"type": "none"}, intent,
                       source=source, bullets=[text],
                       chart_table=pd.DataFrame())
@@ -2247,7 +2267,7 @@ def execute_intent(intent: Intent, df: pd.DataFrame,
         bullets = [text,
                    f"Top {pretty_label(chart_table.columns[0])}: "
                    f"'{chart_table.iloc[0][chart_table.columns[0]]}' with "
-                   f"{format_number(chart_table.iloc[0]['value'])}."]
+                   f"{fmt(chart_table.iloc[0]['value'])}."]
     else:
         chart, bullets = {"type": "none"}, [text]
     return Answer(text, table, chart, intent, source=source,

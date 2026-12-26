@@ -48,7 +48,7 @@ def test_stocks_trend_one_line_per_symbol():
         assert last[symbol] == pytest.approx(own["close"].iloc[-1],
                                              abs=0.01)
     fig = build_chart(trend["data"], trend["x"], trend["y"], "Line")
-    assert {t.name for t in fig.data} == {"ALPHA", "BETA", "GAMMA"}
+    assert {"ALPHA", "BETA", "GAMMA"} <= {t.name for t in fig.data}
     fig_area = build_chart(trend["data"], trend["x"], trend["y"], "Area")
     assert all(t.stackgroup is None for t in fig_area.data)
 

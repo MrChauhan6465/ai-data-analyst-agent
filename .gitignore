@@ -12,3 +12,6 @@ ai-data-analyst-agent-learning-guide.pdf
 # Personal / publishing notes - not part of the public project
 LINKEDIN-POST.md
 GITHUB-READY.md
+
+# Secrets never in repo/zip
+.streamlit/secrets.toml

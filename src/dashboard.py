@@ -16,6 +16,7 @@ from __future__ import annotations
 import pandas as pd
 
 from src.analyzer import (category_data, category_priority, currency_info,
+                          dataset_fingerprint,
                           currency_symbol, data_definitions,
                           default_aggregation, entity_trend_data,
                           format_compact, format_number, growth_summary,
@@ -666,9 +667,7 @@ has_other=has_other,
             trend = monthly.rename("value").reset_index()
             trend[trend.columns[0]] = trend[trend.columns[0]].astype(str)
             _cov = period_coverage(df)
-            _partial = (f" · {_cov['note']} — rate is per record, "
-                        "but its volume is not a full month"
-                        if _cov["note"] else "")
+            _partial = _partial_short(_cov)
             add(f"📈 Monthly {pretty_label(measure)} rate %", trend,
                 trend.columns[0], "trend", "trend",
                 "Rate over time — volume changes do not fake a rise.",
@@ -720,8 +719,7 @@ has_other=has_other,
         _tword = {"mean": "average ", "last": "latest ",
                   "max": "highest ", "min": "lowest "}.get(_tagg, "")
         _cov = period_coverage(df)
-        _partial = (f" · {_cov['note']} — not directly comparable "
-                    "with full months" if _cov["note"] else "")
+        _partial = _partial_short(_cov)
         # Level/rate/cumulative over repeating entities (close by
         # symbol, temperature by city): one line per entity. A single
         # line would silently average different entities' prices.
@@ -739,10 +737,8 @@ has_other=has_other,
                 series_entity=_ent,
                 subtitle=(
                     f"{_tword.capitalize() or 'Monthly '}"
-                    f"{pretty_label(measure)} per "
-                    f"{pretty_label(_ent)} each month · one line per "
-                    f"{pretty_label(_ent)} ({len(_names)}: "
-                    f"{', '.join(_names)}) · not averaged or summed "
+                    f"{pretty_label(measure)} · one line per "
+                    f"{pretty_label(_ent)} · not averaged or summed "
                     f"across {plural_label(_ent)} · "
                     f"{len(_entity_trend['data'])} months" + _partial))
         else:
@@ -1020,6 +1016,19 @@ has_other=has_other,
     return charts[:limit] if chart_count is not None else charts
 
 
+def _partial_short(cov):
+    """Short partial-month flag for chart subtitles (full note lives
+    in Definitions/help; the long sentence truncated in captions)."""
+    parts = []
+    for edge in (cov.get("first"), cov.get("last")):
+        if edge and edge.get("partial"):
+            label = pd.Period(edge["period"], freq="M").strftime("%b %Y")
+            parts.append(f"{label} partial month "
+                         f"({edge['days_covered']}/{edge['days_in_month']}d)")
+    parts = list(dict.fromkeys(parts))
+    return (" · ⚠️ " + "; ".join(parts) if parts else "")
+
+
 def dashboard_plan(df: pd.DataFrame,
                    chart_count: int | None = None) -> dict:
     """One-call dashboard plan: KPIs + charts + how the count was decided."""
@@ -1042,8 +1051,27 @@ def dashboard_plan(df: pd.DataFrame,
     }
 
 
+_BULLET_CACHE: dict = {}
+
+
 def bullet_insights(df: pd.DataFrame, horizon: int = 3,
                     measure: str | None = None) -> dict:
+    """Cached wrapper: dashboard + HTML/PDF/Excel exports ask for the
+    same insights within one session; recomputing on 1M rows each time
+    dominated export time."""
+    key = (dataset_fingerprint(df), horizon, measure)
+    if key[0] is not None and key in _BULLET_CACHE:
+        return _BULLET_CACHE[key]
+    result = _bullet_insights_uncached(df, horizon, measure)
+    if key[0] is not None:
+        if len(_BULLET_CACHE) > 8:
+            _BULLET_CACHE.clear()
+        _BULLET_CACHE[key] = result
+    return result
+
+
+def _bullet_insights_uncached(df: pd.DataFrame, horizon: int = 3,
+                              measure: str | None = None) -> dict:
     """Bullet sections for the dashboard: what is wrong, future, actions.
 
     Returns {"wrong": [...], "future": [...], "actions": [...],

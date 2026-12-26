@@ -51,19 +51,80 @@ from src.sample_data import (make_sample_customers, make_sample_epidemic,
                              make_sample_sales, make_sample_stocks,
                              make_sample_survey, make_sample_tickets,
                              make_sample_weather)
+from src.database import (DatabaseError_, demo_sqlite_bytes, server_query,
+                          server_tables, sqlite_query, sqlite_tables,
+                          table_select_sql)
+from src.recaptcha import load_config as _recaptcha_config
+from src.recaptcha import verify_token as _recaptcha_verify
+from src.semantics import (ROLE_LABELS, ROLES, apply_overrides,
+                           detected_roles)
+from src.stats import ab_test, stats_summary
+from src.templates import (applicable_config, build_template,
+                           parse_template, template_to_json)
+from src.powerbi import build_powerbi_pack
+from src.powerbi_pbip import build_pbip_zip
+from src.workbook import excel_sheet_names, join_tables, load_excel_sheet
 from src.ui_style import (DEFAULT_TEXT_SIZE, FONT_COLOR_PRESETS, FONTS,
                           MAX_TEXT_SIZE, MIN_TEXT_SIZE, THEMES, build_css,
                           contrast_ratio, is_readable, resolve_font_color,
                           DashboardCustomization, image_data_uri)
 
-BUILD_ID = "2026-12-25 final-label-table-currency-fixes"
+BUILD_ID = "2026-12-26 localhost-defects-fix2"
 st.set_page_config(page_title="AI Data Analyst Agent", layout="wide",
                    initial_sidebar_state="auto")
 st.session_state.setdefault("page", "upload")
 
+
+def _captcha_config():
+    try:
+        secrets = st.secrets
+    except Exception:
+        secrets = None
+    return _recaptcha_config(secrets)
+
+
+def _render_captcha():
+    """Render the checkbox only when keys are configured.
+
+    No keys -> nothing renders and the app behaves exactly as before.
+    The secret key stays server-side; only the site key is sent out.
+    """
+    config = _captcha_config()
+    if config.misconfigured:
+        st.warning("reCAPTCHA is half-configured (only one key set); "
+                   "protected actions are blocked until both "
+                   "RECAPTCHA_SITE_KEY and RECAPTCHA_SECRET_KEY are set.")
+        return config
+    if not config.enabled:
+        return config
+    import os as _os
+    import streamlit.components.v1 as _components
+    _component = _components.declare_component(
+        "recaptcha_checkbox",
+        path=_os.path.join(_os.path.dirname(__file__), "src",
+                           "recaptcha_component"))
+    token = _component(site_key=config.site_key, key="recaptcha_widget",
+                       default="")
+    if token:
+        st.session_state["recaptcha_token"] = token
+    return config
+
+
+def _captcha_ok(config) -> bool:
+    """Verify (and burn) the token before a protected action."""
+    if config.misconfigured:
+        st.error("reCAPTCHA misconfigured — action blocked.")
+        return False
+    result = _recaptcha_verify(
+        st.session_state.pop("recaptcha_token", None), config)
+    if not result.ok:
+        st.error(result.reason)
+    return result.ok
+
+
 # ---------------- Sidebar: navigation + privacy only ----------------
 with st.sidebar:
-    st.header("🤖 AI Data Analyst")
+    st.header("🤖 AI Data Analyst Agent")
     st.caption("Page 1: upload & submit\n\nPage 2: dashboard, Q&A, exports")
     st.caption(f"Build: {BUILD_ID}")
     if st.session_state.get("dashboard_df") is not None:
@@ -182,6 +243,8 @@ def format_table(data, currency="", money_columns=None):
                     return f"{float(v):.1f}%"
                 if currency and any(h in name for h in _money_hints):
                     return _money(v)
+                if any(h in name for h in ("pressure", "hpa")):
+                    return format_number(v, decimals=2)
                 return format_number(v)
             return str(v)
         out["value"] = out.apply(_fmt_metric_value, axis=1)
@@ -208,6 +271,17 @@ def format_table(data, currency="", money_columns=None):
                     h in name for h in _money_hints)):
                 out[col] = out[col].apply(
                     lambda v: _money(v) if v == v else "")
+            elif any(h in name for h in ("pressure", "hpa")) or (
+                    out[col].notna().any()
+                    and bool(((out[col].dropna() % 1) != 0).any())
+                    and float(out[col].max() - out[col].min())
+                    < 0.08 * max(abs(float(out[col].max())), 1e-9)):
+                # Narrow-range levels (pressure 1009.61 vs 1009.71)
+                # must keep decimals; whole-unit rounding made every
+                # city read 1,010 in the industry table.
+                out[col] = out[col].apply(
+                    lambda v: format_number(v, decimals=2)
+                    if v == v else "")
             else:
                 out[col] = out[col].apply(
                     lambda v: format_number(v) if v == v else "")
@@ -345,15 +419,15 @@ def render_forecast_result(fc, chart_key, symbol=""):
                      width="stretch", hide_index=True)
     hist = fc["history"].copy()
     hist["month"] = hist["month"].dt.strftime("%Y-%m")
-    combined = hist.rename(columns={"value": "actual"})[
-        ["month", "actual"]].merge(
+    _cols = ["month", "actual"] + (["partial"] if "partial" in hist.columns else [])
+    combined = hist.rename(columns={"value": "actual"})[_cols].merge(
             fc["forecast"][["month", "predicted", "lower", "upper"]],
             on="month", how="outer")
     render_switchable(combined, "month",
                       ["actual", "predicted", "lower", "upper"],
                       "forecast", key=chart_key,
                       title="Actual vs predicted (interval band)",
-                      currency=symbol)
+                      axis_label=label, currency=symbol)
 
 
 # ============================================================ Page 1
@@ -364,6 +438,14 @@ def page_upload():
     and dashboard widgets competing for space, especially on a phone.
     """
     st.title("🤖 AI Data Analyst Agent")
+    if st.session_state.get("dashboard_df") is not None:
+        st.info(f"Current dashboard data: "
+                f"{st.session_state.get('dashboard_name')} "
+                f"({len(st.session_state['dashboard_df']):,} rows). "
+                "Submitting below replaces it; sidebar opens it.")
+    else:
+        st.info("No data submitted yet — upload a file, pick a sample, "
+                "or connect a database below.")
     st.subheader("What this agent does")
     st.write(
         "Upload your Excel/CSV data and submit. The agent then opens a "
@@ -403,14 +485,70 @@ def page_upload():
          "Weather sample", "Survey sample"],
         index=0, key="sample_kind")
 
+    _sheet_choice, _header_row = None, 0
+    if uploaded is not None and uploaded.name.lower().endswith(
+            (".xlsx", ".xls")):
+        try:
+            _sheets = excel_sheet_names(uploaded.getvalue())
+        except ValueError as exc:
+            _sheets = []
+            st.error(str(exc))
+        if len(_sheets) > 1:
+            _sheet_choice = st.selectbox(
+                "Excel sheet to analyze", _sheets, key="excel_sheet")
+        elif _sheets:
+            _sheet_choice = _sheets[0]
+        _header_row = st.number_input(
+            "Header row (1 = first row)", min_value=1, max_value=21,
+            value=1, key="excel_header_row") - 1
+
+    with st.expander("🔗 Join a second table (optional)"):
+        st.caption("Join another CSV/Excel on a shared key column. "
+                   "Row counts are reconciled and duplicate-key growth "
+                   "is flagged — never silent.")
+        _join_file = st.file_uploader(
+            "Second table (CSV/Excel)", type=["csv", "xlsx", "xls"],
+            key="join_uploader")
+        _jc1, _jc2, _jc3 = st.columns(3)
+        _join_key = _jc1.text_input("Key column (both tables)",
+                                    key="join_key")
+        _join_how = _jc2.selectbox("Join type", ["left", "inner"],
+                                   key="join_how")
+        _jc3.caption("Left = keep all main rows. Inner = matched only.")
+
+    if uploaded is not None and not sample_kind.startswith("None"):
+        st.caption(f"Both selected: your file '{uploaded.name}' will "
+                   "be used; the sample is ignored.")
+    elif uploaded is not None:
+        st.caption(f"Selected file: {uploaded.name}")
+    elif not sample_kind.startswith("None"):
+        st.caption(f"Selected sample: {sample_kind} (synthetic data)")
+    _captcha = _render_captcha()
+
     if st.button("🚀 Submit & open dashboard", key="submit_btn",
-                 type="primary"):
+                 type="primary",
+                 disabled=uploaded is None
+                 and sample_kind.startswith("None")):
+        if not _captcha_ok(_captcha):
+            return
         if uploaded is not None:
             raw = uploaded.getvalue()  # session memory; never on disk
             fp = fingerprint(raw, uploaded.name)
             clear_derived(st.session_state)
             try:
-                df = clean(load_table(raw, uploaded.name))
+                if _sheet_choice:
+                    _raw_df = load_excel_sheet(raw, _sheet_choice,
+                                               int(_header_row))
+                else:
+                    _raw_df = load_table(raw, uploaded.name)
+                if _join_file is not None and _join_key.strip():
+                    _right = load_table(_join_file.getvalue(),
+                                        _join_file.name)
+                    _raw_df, _join_report = join_tables(
+                        _raw_df, _right, _join_key.strip(),
+                        how=_join_how)
+                    st.session_state["join_report"] = _join_report
+                df = clean(_raw_df)
             except Exception as exc:  # unreadable file: stay on Page 1
                 st.error(f"Could not read that file: {exc}")
                 return
@@ -461,6 +599,141 @@ def page_upload():
         st.session_state["page"] = "dashboard"
         st.rerun()
 
+    with st.expander("🗄️ Or connect a database (read-only)"):
+        st.caption(
+            "Read-only by design: SELECT-only validation, row/time "
+            "limits, credentials stay in this session only and are "
+            "never saved or logged. Use a dedicated read-only database "
+            "user. Public deployments block private/local hosts.")
+        _db_type = st.selectbox(
+            "Database type",
+            ["SQLite file / demo", "PostgreSQL", "MySQL"],
+            key="db_type")
+        _db_limit = st.slider("Maximum rows to load", 1_000, 500_000,
+                              100_000, step=1_000, key="db_limit")
+        _db_sql = st.text_area(
+            "SELECT query (optional if you pick a table below)",
+            key="db_sql", height=80,
+            placeholder="SELECT * FROM sales WHERE order_date >= "
+                        "'2026-01-01'")
+        _db_tables = st.session_state.get("db_tables") or []
+        if st.session_state.get("db_table_pending") in _db_tables:
+            st.session_state["db_table"] = \
+                st.session_state.pop("db_table_pending")
+        if st.session_state.get("db_table") not in (
+                ["(use my query)"] + _db_tables):
+            st.session_state.pop("db_table", None)
+        _db_table = st.selectbox(
+            "…or pick a table", ["(use my query)"] + _db_tables,
+            key="db_table") if _db_tables else "(use my query)"
+
+        def _db_run(fetch_tables=False):
+            if not _captcha_ok(_captcha):
+                return
+            try:
+                if _db_type.startswith("SQLite"):
+                    _src = st.session_state.get("db_sqlite_bytes")
+                    if _src is None:
+                        st.warning("Upload a SQLite file or load the "
+                                   "demo database first.")
+                        return
+                    if fetch_tables:
+                        _tables = sqlite_tables(_src)
+                        st.session_state["db_tables"] = _tables
+                        if _tables:
+                            st.session_state["db_table_pending"] = _tables[0]
+                        st.session_state["db_feedback"] = (
+                            f"Found {len(_tables)} table(s): "
+                            + ", ".join(_tables)
+                            + ". First table selected — press Analyze.")
+                        st.rerun()
+                    _sql = _db_sql.strip() or (
+                        table_select_sql(_db_table, "sqlite")
+                        if _db_table != "(use my query)" else "")
+                    _result = sqlite_query(_src, _sql, _db_limit)
+                else:
+                    _dialect = ("postgresql" if _db_type == "PostgreSQL"
+                                else "mysql")
+                    _creds = (st.session_state.get("db_host", ""),
+                              st.session_state.get("db_port", 0),
+                              st.session_state.get("db_name", ""),
+                              st.session_state.get("db_user", ""),
+                              st.session_state.get("db_password", ""))
+                    if fetch_tables:
+                        _tables = server_tables(_dialect, *_creds)
+                        st.session_state["db_tables"] = _tables
+                        if _tables:
+                            st.session_state["db_table_pending"] = _tables[0]
+                        st.session_state["db_feedback"] = (
+                            f"Connected. Found {len(_tables)} table(s): "
+                            + ", ".join(_tables)
+                            + ". First table selected — press Analyze.")
+                        st.rerun()
+                    _sql = _db_sql.strip() or (
+                        table_select_sql(_db_table, _dialect)
+                        if _db_table != "(use my query)" else "")
+                    _result = server_query(_dialect, *_creds, _sql,
+                                           _db_limit)
+            except DatabaseError_ as exc:
+                st.error(str(exc))
+                return
+            if _result.df.empty:
+                st.warning("Query returned no rows.")
+                return
+            clear_derived(st.session_state)
+            st.session_state["dashboard_df"] = clean(_result.df)
+            st.session_state["dashboard_name"] = (
+                f"Database: {_result.source_label}"
+                + (" (truncated at row limit)" if _result.truncated
+                   else ""))
+            st.session_state["page"] = "dashboard"
+            st.rerun()
+
+        if _db_type.startswith("SQLite"):
+            _sqlite_file = st.file_uploader(
+                "SQLite database file (.db/.sqlite)",
+                type=["db", "sqlite", "sqlite3"], key="db_sqlite_file")
+            if _sqlite_file is not None:
+                st.session_state["db_sqlite_bytes"] = \
+                    _sqlite_file.getvalue()
+            _dc1, _dc2 = st.columns(2)
+            if _dc1.button("Load synthetic demo database",
+                           key="db_demo"):
+                st.session_state["db_sqlite_bytes"] = demo_sqlite_bytes()
+                st.session_state["db_tables"] = ["sales"]
+                st.session_state["db_table_pending"] = "sales"
+                st.session_state["db_feedback"] = (
+                    "Demo database ready — table 'sales' selected. "
+                    "Press Analyze database data.")
+                st.rerun()
+            if _dc2.button("List tables", key="db_list_sqlite"):
+                _db_run(fetch_tables=True)
+        else:
+            _hc1, _hc2 = st.columns([3, 1])
+            _hc1.text_input("Host", key="db_host")
+            _hc2.number_input("Port", min_value=1, max_value=65535,
+                              value=5432 if _db_type == "PostgreSQL"
+                              else 3306, key="db_port")
+            st.text_input("Database name", key="db_name")
+            _uc1, _uc2 = st.columns(2)
+            _uc1.text_input("Read-only user", key="db_user")
+            _uc2.text_input("Password (session only, never saved)",
+                            type="password", key="db_password")
+            if st.button("Test connection & list tables",
+                         key="db_list_server"):
+                _db_run(fetch_tables=True)
+        if st.session_state.get("db_feedback"):
+            st.success(st.session_state["db_feedback"])
+        _ac1, _ac2 = st.columns(2)
+        if _ac1.button("🗄️ Analyze database data", key="db_analyze",
+                       type="primary"):
+            _db_run()
+        if _ac2.button("Clear database credentials", key="db_clear"):
+            for _k in ("db_host", "db_name", "db_user", "db_password",
+                       "db_sqlite_bytes", "db_tables", "db_sql"):
+                st.session_state.pop(_k, None)
+            st.success("Database credentials cleared from this session.")
+
     if st.session_state.get("dashboard_df") is not None:
         st.info(f"Already submitted: {st.session_state.get('dashboard_name')} "
                 "— use the sidebar to open the dashboard, or submit a "
@@ -506,6 +779,56 @@ def page_dashboard():
         st.caption("* Sales/Profit calculated from price × quantity "
                    "(minus discount/cost) because the file had no "
                    "sales column.")
+
+    if st.session_state.get("join_report"):
+        _jr = st.session_state["join_report"]
+        st.caption(
+            f"Join: {_jr['left_rows']:,} + {_jr['right_rows']:,} rows "
+            f"→ {_jr['result_rows']:,} ({_jr['how']} on "
+            f"{_jr['left_key']}); unmatched main rows: "
+            f"{_jr['unmatched_left_rows']:,}.")
+        if _jr.get("warning"):
+            st.warning(_jr["warning"])
+    if len(df) >= 200_000:
+        st.info(f"Large dataset ({len(df):,} rows): KPIs/charts use "
+                "full-data aggregation; previews and HTML export embed "
+                "a capped row set, stated in the file.")
+
+    # ---- Semantic confirmation: user can correct column meanings
+    with st.expander("🧭 Confirm column meanings — correct the agent "
+                     "if it guessed wrong"):
+        st.caption("The agent detected what each column means. If a "
+                   "rate should be averaged not summed, or an ID is "
+                   "being treated as a measure, fix it here. "
+                   "Corrections apply to this session/template only.")
+        _detected = detected_roles(df, _prof)
+        _current_overrides = st.session_state.get(
+            "semantic_overrides") or {}
+        _chosen = {}
+        for _col in list(df.columns)[:40]:
+            _default = _current_overrides.get(_col, "auto")
+            _chosen[_col] = st.selectbox(
+                f"{_col} — detected: {ROLE_LABELS[_detected[_col]]}",
+                list(ROLES), index=list(ROLES).index(_default),
+                format_func=lambda r: ROLE_LABELS[r],
+                key=f"sem_{_col}")
+        _sc1, _sc2 = st.columns(2)
+        if _sc1.button("Apply column corrections", key="sem_apply"):
+            if "dashboard_df_original" not in st.session_state:
+                st.session_state["dashboard_df_original"] = df
+            _base = st.session_state["dashboard_df_original"]
+            _fixed, _overrides = apply_overrides(_base, _chosen)
+            clear_derived(st.session_state)
+            st.session_state["semantic_overrides"] = _overrides
+            st.session_state["dashboard_df"] = _fixed
+            st.session_state["dashboard_df_original"] = _base
+            st.rerun()
+        if _sc2.button("Reset to agent detection", key="sem_reset"):
+            if "dashboard_df_original" in st.session_state:
+                st.session_state["dashboard_df"] = \
+                    st.session_state.pop("dashboard_df_original")
+            st.session_state.pop("semantic_overrides", None)
+            st.rerun()
 
     # ---- Data cleaning & validation (explicit choices, reversible)
     with st.expander("🧹 Data cleaning & validation — missing, duplicates, outliers, types"):
@@ -615,7 +938,8 @@ def page_dashboard():
             st.session_state["cleaning_change_log"] = _result["change_log"]
             for _k in ("qa_answer", "qa_question_text", "qa_needs_recompute",
                        "agent_run", "report_html",
-                       "report_pdf", "report_excel", "export_key"):
+                       "report_pdf", "report_excel", "report_powerbi",
+                       "report_pbip", "export_key"):
                 st.session_state.pop(_k, None)
             st.rerun()
         if st.session_state.get("cleaning_history"):
@@ -629,7 +953,8 @@ def page_dashboard():
                            "cleaning_change_log", "qa_answer", "qa_question_text",
                            "qa_needs_recompute",
                            "agent_run", "report_html", "report_pdf",
-                           "report_excel", "export_key"):
+                           "report_excel", "report_powerbi", "report_pbip",
+                           "export_key"):
                     st.session_state.pop(_k, None)
                 st.rerun()
         if st.session_state.get("cleaning_summary"):
@@ -720,7 +1045,8 @@ def page_dashboard():
         # Answers/forecasts computed on other rows must not linger.
         if "dash_filter_signature" in st.session_state:
             for _k in ("agent_run", "report_html",
-                       "report_pdf", "report_excel"):
+                       "report_pdf", "report_excel", "report_powerbi",
+                       "report_pbip"):
                 st.session_state.pop(_k, None)
             if st.session_state.get("qa_question_text"):
                 st.session_state["qa_needs_recompute"] = True
@@ -845,8 +1171,7 @@ def page_dashboard():
 
     plan = dashboard_plan(df, chart_count=chart_count)
     st.caption(plan["note"])
-    with st.expander("📖 Definitions — row grain, formulas, currency, "
-                     "weighted discount"):
+    with st.expander("📖 Definitions — row grain, formulas and units"):
         for line in plan.get("definitions", []):
             st.write("•", line)
 
@@ -877,20 +1202,29 @@ def page_dashboard():
     bullets = bullet_insights(df, horizon=horizon, measure=fc_measure)
     st.subheader("💡 Insights")
     render_scope()
+    # Cap each column at 4 lines: weather had 2 wrong vs 8 future
+    # lines, leaving the first column mostly blank and squeezing
+    # the rest. Overflow stays available in the expander below.
+    _insight_overflow = []
     b1, b2, b3 = st.columns(3)
-    with b1:
-        st.markdown("**⚠️ What is wrong**")
-        for line in bullets["wrong"]:
-            st.write("•", line)
-    with b2:
-        st.markdown("**🔮 Future insights**")
-        for line in bullets["future"]:
-            st.write("•", line)
-    with b3:
-        st.markdown("**✅ What to do**")
-        for line in bullets["actions"]:
-            st.write("•", line)
+    for _col, _head, _lines, _empty in (
+            (b1, "**⚠️ What is wrong**", bullets["wrong"],
+             "No problem detected in this data."),
+            (b2, "**🔮 Future insights**", bullets["future"],
+             "No forecast insight for this data yet."),
+            (b3, "**✅ What to do**", bullets["actions"],
+             "No action needed right now — keep monitoring.")):
+        _clean_lines = [str(x).strip() for x in (_lines or [])
+                        if str(x).strip()]
+        _insight_overflow.extend(_clean_lines[4:])
+        with _col:
+            with st.container(border=True):
+                st.markdown(_head)
+                for line in _clean_lines[:4] or [_empty]:
+                    st.write("•", line)
     with st.expander("Key numbers behind these insights"):
+        for line in _insight_overflow:
+            st.write("•", line)
         for line in bullets["key"]:
             st.write("•", line)
 
@@ -1025,10 +1359,51 @@ def page_dashboard():
                                       key="custom_clear"):
                 _layout.clear(); st.rerun()
     else:
-        st.caption("No custom charts yet — add one above. Example: "
-                   "Sum Sales by Region, Donut, filtered to one segment.")
+        _ex_m = _opts.get("default_measure")
+        _ex_b = _opts["breakdowns"][0] if _opts["breakdowns"] else None
+        st.caption("No custom charts yet — add one above."
+                   + (f" Example for this file: {pretty_label(_ex_m)} "
+                      f"by {pretty_label(_ex_b)}."
+                      if _ex_m and _ex_b else ""))
 
     # ---- Industry analytics: priority, RFM/cohort/churn, alerts, email/CRM
+    st.subheader("📐 Statistical evidence")
+    _stats = stats_summary(df, _prof)
+    if _stats["group_difference"]:
+        st.write(_stats["group_difference"]["verdict"])
+    if not _stats["correlations"].empty:
+        st.caption("Strongest correlations (association, not cause):")
+        _corr = _stats["correlations"].head(8).copy()
+        for _c in ("column_a", "column_b"):
+            _corr[_c] = _corr[_c].map(pretty_label)
+        st.dataframe(format_table(_corr),
+                     width="stretch", hide_index=True)
+    with st.expander("A/B test calculator (two proportions)"):
+        _ab1, _ab2, _ab3, _ab4 = st.columns(4)
+        _sa = _ab1.number_input("A successes", min_value=0, value=120,
+                                key="ab_sa")
+        _ta = _ab2.number_input("A total", min_value=1, value=1000,
+                                key="ab_ta")
+        _sb = _ab3.number_input("B successes", min_value=0, value=150,
+                                key="ab_sb")
+        _tb = _ab4.number_input("B total", min_value=1, value=1000,
+                                key="ab_tb")
+        if st.button("Run A/B test", key="ab_run"):
+            try:
+                st.session_state["ab_result"] = ab_test(
+                    int(_sa), int(_ta), int(_sb), int(_tb))["verdict"]
+                st.session_state["ab_inputs"] = (int(_sa), int(_ta),
+                                                 int(_sb), int(_tb))
+            except ValueError as exc:
+                st.session_state.pop("ab_result", None)
+                st.error(str(exc))
+        if st.session_state.get("ab_result"):
+            st.write(st.session_state["ab_result"])
+            if st.session_state.get("ab_inputs") != (
+                    int(_sa), int(_ta), int(_sb), int(_tb)):
+                st.caption("Inputs changed since this result — "
+                           "press Run A/B test to update.")
+
     st.subheader("🏭 Industry analytics")
     render_scope()
     _industry = industry_analytics(df)
@@ -1066,8 +1441,8 @@ def page_dashboard():
             st.dataframe(format_table(_rfm["table"].head(100)),
                          width="stretch", hide_index=True)
             st.caption(_rfm["limits"])
-    else:
-        st.caption("RFM/cohort: " + _rfm["reason"])
+    # Not-applicable RFM/cohort stays silent: generic sales copy on
+    # weather/stock files reads as a defect, not information.
     _cohort = _industry["cohort"]
     if _cohort.get("ok"):
         st.markdown("**📅 Cohort retention % (blank = too new to observe)**")
@@ -1100,8 +1475,7 @@ def page_dashboard():
             st.markdown(f"**By {_name}**")
             st.dataframe(format_table(_table), width="stretch", hide_index=True)
         st.caption(_email["limits"])
-    else:
-        st.caption("Email/CRM: " + _email["reason"])
+    # Same for Email/CRM when the file has no email columns.
 
     # ---- KPI drop RCA (e.g. SLA / RCA accuracy)
     rca = kpi_drop_rca(df)
@@ -1201,10 +1575,10 @@ def page_dashboard():
 
     st.subheader("🔮 Future prediction (single named model)")
     render_scope()
-    st.caption("Pick ANY numeric measure from your file — sales, "
-               "profit, quantity, or anything else — and forecast up "
-               "to 12 months (next year). Rate/percent measures are "
-               "averaged by month; totals are summed.")
+    st.caption("Pick any numeric measure from this file and forecast "
+               "up to 12 months. Rate/level measures are averaged by "
+               "month; flow totals are summed. A red ring marks a "
+               "partial month (scaled run-rate).")
     fc_cols = st.columns(2)
     with fc_cols[0]:
         if _fc_options:
@@ -1290,6 +1664,48 @@ def page_dashboard():
                                    symbol=_money_symbol(df, fc_measure))
 
     # ---- Exports: interactive HTML first, PDF/Excel secondary
+    with st.expander("💾 Dashboard template — save this setup "
+                     "(config only, no data)"):
+        st.caption("A template stores title/theme, column corrections "
+                   "and filters — never rows or credentials. Import it "
+                   "next month on the new file to reopen the same "
+                   "dashboard.")
+        _tpl_name = st.text_input("Template name",
+                                  value="Monthly dashboard",
+                                  key="tpl_name")
+        _tpl = build_template(_tpl_name, {
+            "theme": st.session_state.get("ui_theme"),
+            "font_name": st.session_state.get("ui_font_name"),
+            "semantic_overrides": st.session_state.get(
+                "semantic_overrides") or {},
+            "filter_selections": st.session_state.get(
+                "dash_filter_selections") or {},
+        })
+        st.download_button("Download template JSON",
+                           template_to_json(_tpl),
+                           file_name="dashboard-template.json",
+                           mime="application/json", key="tpl_download")
+        _tpl_file = st.file_uploader("Import template JSON",
+                                     type=["json"], key="tpl_upload")
+        if _tpl_file is not None and st.button(
+                "Apply imported template", key="tpl_apply"):
+            try:
+                _imported = parse_template(_tpl_file.getvalue())
+                _cfg = applicable_config(_imported, df.columns)
+                if _cfg.get("theme"):
+                    st.session_state["ui_theme"] = _cfg["theme"]
+                if _cfg.get("font_name"):
+                    st.session_state["ui_font_name"] = _cfg["font_name"]
+                st.session_state["semantic_overrides"] = \
+                    _cfg.get("semantic_overrides") or {}
+                st.session_state["dash_filter_selections"] = \
+                    _cfg.get("filter_selections") or {}
+                st.success(f"Template '{_imported['name']}' applied "
+                           "(settings for missing columns skipped).")
+                st.rerun()
+            except ValueError as exc:
+                st.error(str(exc))
+
     st.subheader("⬇️ Export & share")
     render_scope()
     st.markdown(
@@ -1316,13 +1732,18 @@ def page_dashboard():
             st.session_state.get("export_key") != export_key:
         st.info("Dashboard settings changed — prepare exports again so "
                 "the downloaded file matches what you see.")
-        for _k in ("report_html", "report_pdf", "report_excel"):
+        for _k in ("report_html", "report_pdf", "report_excel",
+                   "report_powerbi", "report_pbip"):
             st.session_state.pop(_k, None)
+    # Computed every rerun, not only inside the Prepare button: the
+    # download block below renders on later reruns (button False) and
+    # must never reference a button-local variable (UnboundLocalError
+    # killed the Power BI buttons after Prepare).
+    _cust_export = _effective_customization.to_export()
     if st.button("Prepare exports (HTML + PDF + Excel)",
                  key="prepare_report"):
         with st.spinner("Building exports in memory..."):
             st.session_state["export_key"] = export_key
-            _cust_export = _effective_customization.to_export()
             _custom = st.session_state.get("custom_layout")
             if _custom:
                 _custom.refresh(df)  # never export stale chart data
@@ -1344,6 +1765,12 @@ def page_dashboard():
                                             customization=_cust_export)
             st.session_state["report_pdf"] = export_pdf(report_data)
             st.session_state["report_excel"] = export_excel(report_data)
+            # Persist BI artifacts with the other exports so every
+            # later rerun shows the same buttons without rebuilding
+            # (and stale-clearing above removes them together).
+            st.session_state["report_powerbi"] = build_powerbi_pack(
+                df, _cust_export["title"])
+            st.session_state["report_pbip"] = build_pbip_zip(df)
     if st.session_state.get("report_html"):
         st.download_button(
             "🌐 Download interactive HTML dashboard (main export)",
@@ -1352,15 +1779,34 @@ def page_dashboard():
             mime="text/html", key="dl_html", type="primary")
         dl_left, dl_right = st.columns(2)
         dl_left.download_button("Download PDF report (secondary)",
-                                st.session_state["report_pdf"],
+                                st.session_state.get("report_pdf") or b"",
                                 file_name="ai-data-analyst-report.pdf",
                                 mime="application/pdf", key="dl_pdf")
         dl_right.download_button(
             "Download Excel report (secondary)",
-            st.session_state["report_excel"],
+            st.session_state.get("report_excel") or b"",
             file_name="ai-data-analyst-report.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             key="dl_excel")
+        st.download_button(
+            "📊 Download Power BI pack (cleaned CSV + DAX measures + "
+            "Power Query + instructions)",
+            st.session_state.get("report_powerbi")
+            or build_powerbi_pack(df, _cust_export["title"]),
+            file_name="powerbi-pack.zip", mime="application/zip",
+            key="dl_powerbi",
+            help="Not a .pbix: Power BI files are created in Power BI "
+                 "Desktop. Pack embeds cleaned data rows — share only "
+                 "with people allowed to see that data.")
+        st.download_button(
+            "📁 Download Power BI Project (.pbip folder, experimental)",
+            st.session_state.get("report_pbip") or build_pbip_zip(df),
+            file_name="powerbi-project-pbip.zip",
+            mime="application/zip", key="dl_pbip",
+            help="Unzip and open the .pbip in Power BI Desktop, edit, "
+                 "save as .pbix or publish. Embeds data rows. "
+                 "Structure follows Microsoft PBIP/TMDL/PBIR docs; "
+                 "not Desktop-verified — fallback pack above.")
         st.caption("Note: the HTML file embeds your data rows so filters "
                    "work offline — share it only with people allowed to "
                    "see that data.")

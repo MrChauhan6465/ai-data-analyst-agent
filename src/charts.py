@@ -141,9 +141,9 @@ def chart_subtitle(measure=None, breakdown=None, aggregation="sum",
         if groups:
             text += f" · {groups} months"
         if agg == "last":
-            text += " · most recent value in each month, not summed"
+            text += " · latest, not summed"
         elif agg == "mean":
-            text += " · average per record, not a monthly total"
+            text += " · average, not total"
         return text
     if agg == "count":
         text = f"Record count by {b} · share of all records"
@@ -154,13 +154,11 @@ def chart_subtitle(measure=None, breakdown=None, aggregation="sum",
     elif agg == "weighted_mean":
         text = f"Weighted average {m} by {b} · larger records count more"
     elif agg == "mean":
-        text = (f"Average {m} per record in each {b} · ranking — "
-                "values do not add up to a total")
+        text = f"Average {m} per record by {b} · ranking"
         if value_format == "percent":
             text = f"{m} rate % in each {b} · ranking, not share"
     elif agg == "last":
-        text = (f"Latest {m} in each {b} (most recent record) · "
-                "not summed")
+        text = f"Latest {m} by {b} · not summed"
     elif agg == "max":
         text = f"Highest {m} in each {b} · ranking"
     elif agg == "min":
@@ -218,33 +216,76 @@ def _money_text(value, currency=""):
         else f"{currency}{text}"
 
 
-def _indian_ticks(values, value_format="number", currency=""):
-    """Axis ticks from zero with Indian formatting, no false precision."""
+def _should_zoom(values, chart_type="Line", limit_override=None):
+    """Narrow-range levels (pressure ~1010, temperature ~30) are
+    invisible on a zero baseline: bars look identical and forecast
+    variation is compressed flat. Zoom only when every value is
+    positive and the spread is small versus the level; flows/totals
+    keep the honest zero baseline."""
+    vals = pd.to_numeric(pd.Series(list(values)), errors="coerce").dropna()
+    if len(vals) < 2 or float(vals.min()) <= 0:
+        return False
+    lo, hi = float(vals.min()), float(vals.max())
+    if hi == lo:
+        return False
+    limit = limit_override if limit_override is not None else (0.08 if chart_type in ("Bar", "Horizontal bar") else 0.30)
+    if chart_type in ("Bar", "Horizontal bar") and bool(
+            (vals == vals.round()).all()):
+        return False  # integer counts/totals keep zero baseline
+    return (hi - lo) / hi < limit
+
+
+def _axis_bounds(values, zoom=False):
+    vals = pd.to_numeric(pd.Series(list(values)), errors="coerce").dropna()
+    if vals.empty:
+        return 0.0, 1.0
+    lo, hi = float(vals.min()), float(vals.max())
+    if zoom:
+        pad = max((hi - lo) * 0.12, abs(hi) * 0.002, 0.05)
+        return lo - pad, hi + pad
+    lo, hi = min(0.0, lo), max(0.0, hi)
+    return (lo, hi + 1) if hi == lo else (lo, hi)
+
+
+def _indian_ticks(values, value_format="number", currency="",
+                  zoom=False):
+    """Axis ticks with Indian formatting; zoomed ticks keep the
+    decimals needed to tell neighbouring values apart."""
     vals = pd.to_numeric(pd.Series(list(values)), errors="coerce").dropna()
     if vals.empty:
         return [], []
-    lo = min(0.0, float(vals.min()))
-    hi = max(0.0, float(vals.max()))
-    if hi == lo:
-        hi = lo + 1
+    lo, hi = _axis_bounds(vals, zoom)
     ticks = [lo + (hi - lo) * i / 4 for i in range(5)]
     if value_format == "percent":
         text = [f"{t:.1f}%" for t in ticks]
+    elif zoom and hi - lo < 5:
+        text = [f"{currency}{t:,.2f}" for t in ticks]
+    elif zoom:
+        text = [f"{currency}{t:,.1f}" for t in ticks]
     else:
         text = [_money_text(t, currency) for t in ticks]
     return ticks, text
 
 
-def _label_range(values):
+def _label_range(values, zoom=False):
     vals = pd.to_numeric(pd.Series(list(values)), errors="coerce").dropna()
     if vals.empty:
         return None
+    if zoom:
+        lo, hi = _axis_bounds(vals, zoom=True)
+        return [lo, hi]
     lo, hi = min(0.0, float(vals.min())), max(0.0, float(vals.max()))
     span = hi - lo or 1.0
     return [lo - span * 0.28 if lo < 0 else 0, hi + span * 0.28]
 
 
-def _value_text(values, value_format="number", currency=""):
+def _value_text(values, value_format="number", currency="", context=None):
+    # Narrow-range levels need decimals: pressure 1009.71 vs 1009.61
+    # both rounded to "1,010" and looked identical.
+    _vals = pd.to_numeric(pd.Series(list(context if context is not None else values)), errors="coerce").dropna()
+    _precise = (len(_vals) >= 2 and float(_vals.min()) > 0
+                and (float(_vals.max()) - float(_vals.min()))
+                / max(float(_vals.max()), 1e-9) < 0.08)
     out = []
     for v in values:
         try:
@@ -256,13 +297,16 @@ def _value_text(values, value_format="number", currency=""):
             out.append("")
         elif value_format == "percent":
             out.append(f"{fv:.1f}%")
+        elif _precise:
+            out.append(f"{currency}{fv:,.2f}" if abs(fv) < 100
+                       else f"{currency}{fv:,.1f}")
         else:
             out.append(_money_text(fv, currency))
     return out
 
 
 def _apply_bar_labels(fig, orientation, value_format="number",
-                      currency=""):
+                      currency="", all_values=None):
     """One data label per bar, from THAT trace's own values.
 
     px.bar(color=<category>) splits into one trace per category, each
@@ -271,9 +315,11 @@ def _apply_bar_labels(fig, orientation, value_format="number",
     repeat/misalign labels (every bar showed the same/max value).
     Label each trace only with its own point values instead.
     """
+    _ctx = list(all_values) if all_values is not None else None
     for trace in fig.data:
         values = trace.x if orientation == "h" else trace.y
-        trace.text = _value_text(list(values), value_format, currency)
+        trace.text = _value_text(list(values), value_format, currency,
+                                 context=_ctx)
         trace.textposition = "outside"
         trace.cliponaxis = False
     return fig
@@ -399,18 +445,36 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
             x=frame[x], y=frame["predicted"], mode="lines+markers",
             name="Predicted", line=dict(color="#e67e22", width=2.5,
                                         dash="dash")))
-        ticks, tick_text = _indian_ticks(
-            pd.concat([frame["actual"], frame.get("upper", frame["predicted"])]),
-            value_format, currency)
+        _fc_vals = pd.concat([frame["actual"],
+                              frame.get("lower", frame["predicted"]),
+                              frame.get("upper", frame["predicted"])])
+        _level_axis = any(h in str(axis_label or "").lower() for h in ("temperature", "°c", "°f", "pressure", "humidity", "aqi", "wind"))
+        _zoom = _should_zoom(_fc_vals, "Line", limit_override=0.45 if _level_axis and not currency else 0.30)
+        ticks, tick_text = _indian_ticks(_fc_vals, value_format,
+                                         currency, zoom=_zoom)
         fig.update_layout(title=title or None, xaxis_title=pretty_label(str(x)),
                           yaxis_title=y_label, legend_title_text="",
                           margin=dict(t=55 if title else 35, b=60,
                                       l=_left_margin(tick_text), r=30))
-        fig.update_yaxes(rangemode="tozero", range=_label_range(pd.concat([frame["actual"], frame.get("upper", frame["predicted"])])), tickvals=ticks,
+        fig.update_yaxes(rangemode=None if _zoom else "tozero", range=_label_range(_fc_vals, zoom=_zoom), tickvals=ticks,
                          ticktext=tick_text, automargin=True,
                          title=dict(text=y_label, standoff=8))
         fig.update_xaxes(tickangle=-35, automargin=True,
                          title=dict(standoff=8))
+        if _zoom:
+            fig.add_annotation(
+                text="Axis zoomed (not zero) so variation is visible",
+                xref="paper", yref="paper", x=0, y=1.06,
+                showarrow=False, font=dict(size=11))
+        if "partial" in frame.columns and frame["partial"].fillna(False).any():
+            _p = frame[frame["partial"].fillna(False)
+                       & frame["actual"].notna()]
+            if len(_p):
+                fig.add_trace(go.Scatter(
+                    x=_p[x], y=_p["actual"], mode="markers",
+                    name="Partial month (scaled run-rate)",
+                    marker=dict(size=13, symbol="circle-open",
+                                line=dict(width=2.5, color="#c0392b"))))
         return fig
 
     if chart_type in ("Pie", "Donut"):
@@ -452,16 +516,18 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
         fig = px.bar(ordered, x=y, y=x, orientation="h",
                      title=title or None, color=x,
                      color_discrete_map=cmap)
-        _apply_bar_labels(fig, "h", value_format, currency)
+        _apply_bar_labels(fig, "h", value_format, currency, all_values=data[y])
         fig.update_traces(hovertemplate="%{y}: " + currency +
                           "%{x:,.0f}<extra></extra>")
-        ticks, tick_text = _indian_ticks(data[y], value_format, currency)
+        _zoom = _should_zoom(data[y], chart_type)
+        ticks, tick_text = _indian_ticks(data[y], value_format, currency,
+                                         zoom=_zoom)
         left = min(220, max(70, max((len(v) for v in labels), default=10) * 8))
         fig.update_layout(xaxis_title=y_label, yaxis_title=None,
                           showlegend=False,
                           margin=dict(t=45 if title else 25, b=62,
                                       l=left, r=110))
-        fig.update_xaxes(rangemode="tozero", range=_label_range(data[y]), tickvals=ticks,
+        fig.update_xaxes(rangemode=None if _zoom else "tozero", range=_label_range(data[y], zoom=_zoom), tickvals=ticks,
                          ticktext=tick_text, automargin=True,
                          title=dict(text=y_label, standoff=8))
         fig.update_yaxes(automargin=True,
@@ -473,13 +539,15 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
         if multi:
             fig = px.bar(data, x=x, y=list(y), title=title or None,
                          barmode="group", color_discrete_sequence=PALETTE)
-            _apply_bar_labels(fig, "v", value_format, currency)
             all_vals = pd.concat([data[c] for c in y])
+            _apply_bar_labels(fig, "v", value_format, currency,
+                              all_values=all_vals)
         else:
             fig = px.bar(data, x=x, y=y, title=title or None, color=x,
                          color_discrete_map=cmap)
-            _apply_bar_labels(fig, "v", value_format, currency)
             all_vals = data[y]
+            _apply_bar_labels(fig, "v", value_format, currency,
+                              all_values=all_vals)
     elif chart_type == "Line":
         fig = px.line(data, x=x, y=list(y) if multi else y, markers=True,
                       title=title or None, color_discrete_sequence=PALETTE)
@@ -497,10 +565,25 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
     if multi:
         for trace in fig.data:
             trace.name = pretty_label(str(trace.name))
+        if chart_type in ("Line", "Area") and "partial" in data.columns:
+            _partial_rows = data[data["partial"].fillna(False)]
+            _px, _py = [], []
+            for _series in y:
+                if _series in data.columns:
+                    _px.extend(_partial_rows[x].tolist())
+                    _py.extend(_partial_rows[_series].tolist())
+            if _px:
+                fig.add_trace(go.Scatter(
+                    x=_px, y=_py, mode="markers", name="Partial month",
+                    marker=dict(size=12, symbol="circle-open",
+                                line=dict(width=2.5, color="#c0392b"))))
     if chart_type in ("Bar", "Line", "Area"):
         fig.update_traces(hovertemplate="%{x}: " + currency +
                           "%{y:,.0f}<extra></extra>")
-    ticks, tick_text = _indian_ticks(all_vals, value_format, currency)
+    _level_axis = any(h in str(axis_label or "").lower() for h in ("temperature", "°c", "°f", "pressure", "humidity", "aqi", "wind"))
+    _zoom = _should_zoom(all_vals, chart_type, limit_override=0.45 if _level_axis and not currency else None)
+    ticks, tick_text = _indian_ticks(all_vals, value_format, currency,
+                                     zoom=_zoom)
     # X labels crowd long before Plotly notices: five medium labels
     # (Laptop/Tablet/Phone/Monitor/Headphones) already touch in a
     # half-width dashboard column when horizontal. Angle them from
@@ -516,7 +599,7 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
                       margin=dict(t=60 if title else 40,
                                   b=105 if _x_angle else 70,
                                   l=_left_margin(tick_text), r=35))
-    fig.update_yaxes(rangemode="tozero", range=_label_range(all_vals), tickvals=ticks,
+    fig.update_yaxes(rangemode=None if _zoom else "tozero", range=_label_range(all_vals, zoom=_zoom), tickvals=ticks,
                      ticktext=tick_text, automargin=True,
                      title=dict(text=y_label, standoff=8))
     _tick_text = order
@@ -533,4 +616,9 @@ def build_chart(data: pd.DataFrame, x: str, y, chart_type: str,
                      categoryorder="array",
                      categoryarray=order, tickvals=order,
                      ticktext=_tick_text)
+    if _zoom:
+        fig.add_annotation(
+            text="Axis zoomed (not zero) — read the value labels",
+            xref="paper", yref="paper", x=0, y=1.05,
+            showarrow=False, font=dict(size=11))
     return fig

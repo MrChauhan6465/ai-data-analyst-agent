@@ -465,7 +465,7 @@ def _weather(df):
         kpis["wind_speed_unit"] = wind_unit or "unit not stated in file"
     if pressure:
         kpis["avg_pressure"] = round(float(pd.to_numeric(
-            work[pressure], errors="coerce").mean()), 1)
+            work[pressure], errors="coerce").mean()), 2)
         kpis["pressure_unit"] = pressure_unit or "unit not stated in file"
     table = pd.DataFrame()
     if city:

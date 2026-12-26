@@ -16,6 +16,9 @@ PRIVACY_NOTICE = (
     "logged, and never used for training. Insights/reports are generated "
     "in memory for you to download. Use 'Clear my data' in the sidebar to "
     "wipe this session immediately; closing the session also removes it. "
+    "Database connections are read-only; credentials stay in session "
+    "memory only and are never saved or logged. Saved dashboard "
+    "templates contain configuration only, never data rows. "
     "Note: analysis runs in the app server's RAM for your session — if you "
     "deploy this on a public host, only upload data you are comfortable "
     "processing on that host. Optional LLM features (only if an API key "
@@ -38,6 +41,8 @@ DATA_SESSION_KEYS = (
     "report_pdf",
     "report_excel",
     "report_html",
+    "report_powerbi",
+    "report_pbip",
     "dashboard_df",
     "dashboard_name",
     "custom_layout",
@@ -60,6 +65,12 @@ DATA_SESSION_KEYS = (
     "dash_filter_scope",
     "export_key",
     "cleaning_change_log",
+    # Database connector: credentials/bytes are session-only and must
+    # die with any data wipe or new dataset.
+    "db_host", "db_port", "db_name", "db_user", "db_password",
+    "db_sql", "db_tables", "db_sqlite_bytes",
+    "semantic_overrides", "dashboard_df_original", "join_report",
+    "recaptcha_token",
 )
 
 # Kept across a wipe so the file-uploader widget gets a fresh key and

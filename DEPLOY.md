@@ -100,3 +100,30 @@ and Streamlit Cloud redeploys automatically.
 pip install -r requirements.txt
 streamlit run app.py
 ```
+
+## Optional: reCAPTCHA anti-bot gate
+
+1. Create a reCAPTCHA v2 checkbox site at
+   https://www.google.com/recaptcha/admin and add your app domain
+   (e.g. `ai-data-agent-pro.streamlit.app`, plus `localhost` for dev).
+2. In Streamlit Cloud → app → Settings → Secrets (or environment
+   variables locally), set:
+
+   ```toml
+   RECAPTCHA_SITE_KEY = "your-site-key"
+   RECAPTCHA_SECRET_KEY = "your-secret-key"
+   ```
+
+3. Redeploy/restart. The checkbox appears on Page 1 and submit /
+   database-analyze actions verify server-side. Remove both keys to
+   disable. Never commit keys; `.streamlit/secrets.toml` is gitignored.
+
+## Optional: database connector
+
+- SQLite: upload a `.db` file or use the synthetic demo database.
+- PostgreSQL/MySQL: enter host/port/database and a **dedicated
+  read-only user** (SELECT only on the needed schema). Credentials are
+  session-only. Public deployments block private/local hosts; for a
+  local database run the app locally with `ALLOW_PRIVATE_DB_HOSTS=1`.
+- Corporate/VPN databases are unreachable from public hosting by
+  design — use an IP-allowlisted read replica or run locally.

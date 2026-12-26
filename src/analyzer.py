@@ -122,8 +122,21 @@ def _duration_name(column) -> bool:
     return any(p in name for p in _DURATION_PHRASES)
 
 
-def _time_only_share(series: pd.Series) -> float:
+def _sample_values(series: pd.Series, cap: int = 2000) -> pd.Series:
+    """Evenly spaced sample for detection shares on huge columns.
+
+    Detection thresholds (>=0.8) do not need a regex over 1M rows;
+    small data is returned untouched so behaviour is identical there.
+    """
     values = series.dropna()
+    if len(values) > cap:
+        step = max(1, len(values) // cap)
+        values = values.iloc[::step].head(cap)
+    return values
+
+
+def _time_only_share(series: pd.Series) -> float:
+    values = _sample_values(series)
     if not len(values):
         return 0.0
     if pd.api.types.is_timedelta64_dtype(series):
@@ -221,7 +234,7 @@ def is_text_column(df: pd.DataFrame, column: str) -> bool:
     """
     if column not in df.columns or pd.api.types.is_numeric_dtype(df[column]):
         return False
-    values = df[column].dropna().astype(str)
+    values = _sample_values(df[column], cap=5000).astype(str)
     values = values[values.str.strip() != ""]
     if values.empty:
         return False
@@ -889,12 +902,45 @@ class Profile:
     duration_cols: list = field(default_factory=list)
 
 
+_PROFILE_CACHE: dict = {}
+
+
+def dataset_fingerprint(df: pd.DataFrame):
+    try:
+        numeric = df.select_dtypes(include="number")
+        fingerprint = tuple(round(float(numeric[c].sum()), 3)
+                            for c in numeric.columns)
+        sample = df.head(50).astype(str).values.tobytes()
+        tail = df.tail(50).astype(str).values.tobytes()
+    except Exception:
+        return None
+    import hashlib
+    digest = hashlib.sha256(sample + tail).hexdigest()[:16]
+    return (len(df), tuple(map(str, df.columns)),
+            tuple(str(d) for d in df.dtypes), fingerprint, digest)
+
+
 def profile(df: pd.DataFrame) -> Profile:
     """Classify every column once so later steps share one truth.
 
     IDs, flags, dates, durations, geo and text are separated from
-    real measures before KPIs/charts/Q&A choose anything.
+    real measures before KPIs/charts/Q&A choose anything. Cached per
+    dataset fingerprint: dashboard/insights/Q&A/export all ask within
+    one rerun, and re-profiling 1M rows each time was the main
+    large-data bottleneck.
     """
+    key = dataset_fingerprint(df)
+    if key is not None and key in _PROFILE_CACHE:
+        return _PROFILE_CACHE[key]
+    result = _profile_uncached(df)
+    if key is not None:
+        if len(_PROFILE_CACHE) > 8:
+            _PROFILE_CACHE.clear()
+        _PROFILE_CACHE[key] = result
+    return result
+
+
+def _profile_uncached(df: pd.DataFrame) -> Profile:
     numeric, categorical, dates, ids, flags = [], [], [], [], []
     text, geo, durations = [], [], []
     for col in df.columns:
@@ -1137,24 +1183,32 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     prof = profile(out)
     for col in prof.date_cols:
         out[col] = parse_dates(out[col])
+    def _map_uniques(series, fn):
+        """Apply fn once per distinct value, then map (huge-data fast
+        path: categories repeat, so 1M rows cost ~#categories calls).
+        Unhashable values fall back to the plain per-cell apply."""
+        try:
+            mapping = {v: fn(v) for v in series.dropna().unique()}
+        except TypeError:
+            return series.apply(fn)
+        return series.map(mapping).where(series.notna(), series)
+
     for col in prof.categorical_cols + prof.text_cols:
         if "email" in col.lower():
-            out[col] = out[col].apply(
+            out[col] = _map_uniques(
+                out[col],
                 lambda v: v.strip().lower() if isinstance(v, str) else v)
             continue
         if col in prof.id_cols:
             continue
-        out[col] = out[col].apply(
+        out[col] = _map_uniques(
+            out[col],
             lambda v: None if isinstance(v, str) and
             v.strip().lower() in JUNK_CATEGORY_VALUES else
             v.strip() if isinstance(v, str) else v)
-        if "email" in col.lower():
-            out[col] = out[col].apply(
-                lambda v: v.lower() if isinstance(v, str) else v)
-            continue
         if col in prof.text_cols:
             continue
-        coerced = out[col].apply(parse_numeric_value)
+        coerced = _map_uniques(out[col], parse_numeric_value)
         non_empty = out[col].notna() & (out[col].astype(str).str.strip() != "")
         # Only convert when almost every non-empty value is numeric;
         # category labels that merely contain digits stay labels.
@@ -1704,6 +1758,8 @@ def entity_trend_data(df: pd.DataFrame, measure: str | None,
     data = wide.reset_index()
     data[date_col] = pd.to_datetime(data[date_col]).dt.strftime("%Y-%m")
     data = data.rename(columns={date_col: "month"})
+    _partials = set(period_coverage(df, date_col)["partial_periods"])
+    data["partial"] = data["month"].isin(_partials)
     return {"data": data, "entity": entity,
             "entities": [str(c) for c in wide.columns],
             "aggregation": aggregation, "measure": measure}
@@ -1729,9 +1785,17 @@ def category_data(df: pd.DataFrame, category: str | None = None,
     measure = measure or pick_measure(df, prof)
     if agg is None:
         agg = default_aggregation(df, measure) if measure else "count"
-    work = df[~df[category].astype(str).str.strip().str.lower()
-              .isin(JUNK_CATEGORY_VALUES)].copy()
-    work = work[work[category].notna()]
+    _uniques = df[category].dropna().unique()
+    _junk = [v for v in _uniques
+             if str(v).strip().lower() in JUNK_CATEGORY_VALUES]
+    _cols = list(dict.fromkeys(
+        [category] + ([measure] if measure else [])
+        + ([denominator] if denominator else [])
+        + (prof.date_cols[:1] if agg == "last" else [])))
+    work = df.loc[df[category].notna()
+                  & ~df[category].isin(_junk), _cols]
+    if agg == "last":
+        work = work.copy()
     if work.empty:
         return pd.DataFrame()
     if agg == "count" or not measure:

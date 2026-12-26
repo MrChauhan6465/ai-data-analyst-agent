@@ -65,7 +65,8 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-from src.analyzer import format_number, pick_measure, pretty_label, profile
+from src.analyzer import (dataset_fingerprint, format_number,
+                          pick_measure, pretty_label, profile)
 from src.forecast import (MAX_TRUSTED_MAPE_PCT, clamp_horizon,
                           forecast_totals, measure_aggregation,
                           measure_bounds, monthly_series,
@@ -437,10 +438,33 @@ def seasonal_naive_predict(values, horizon, bounds: tuple = (None, None)):
 _COMPARISON_CACHE: dict = {}
 
 
+_ML_CACHE: dict = {}
+
+
 def ml_forecast_comparison(df: pd.DataFrame, horizon: int = 3,
                            measure: str | None = None,
                            driver_overrides: dict | None = None,
                            backtest_df: pd.DataFrame | None = None) -> dict:
+    """Cached wrapper (plain calls only; what-if/backtest bypass)."""
+    if driver_overrides is None and backtest_df is None:
+        key = (dataset_fingerprint(df), horizon, measure)
+        if key[0] is not None and key in _ML_CACHE:
+            return _ML_CACHE[key]
+        result = _ml_forecast_comparison_uncached(df, horizon, measure)
+        if key[0] is not None:
+            if len(_ML_CACHE) > 8:
+                _ML_CACHE.clear()
+            _ML_CACHE[key] = result
+        return result
+    return _ml_forecast_comparison_uncached(
+        df, horizon, measure, driver_overrides, backtest_df)
+
+
+def _ml_forecast_comparison_uncached(
+        df: pd.DataFrame, horizon: int = 3,
+        measure: str | None = None,
+        driver_overrides: dict | None = None,
+        backtest_df: pd.DataFrame | None = None) -> dict:
     """Backtest baseline vs ML vs neural net; forecast with the winner.
 
     Any numeric measure, horizon 1-12. `driver_overrides` is the
@@ -784,24 +808,29 @@ def anomaly_detection(df: pd.DataFrame, contamination: float = 0.02,
     except ImportError:
         return {"ok": False,
                 "reason": "scikit-learn is not installed. Run: pip install -r requirements.txt"}
-    X = df[numeric].apply(pd.to_numeric, errors="coerce")
+    # Huge data: score an even 50k-row sample (stated in the summary)
+    # instead of making the dashboard wait on 1M-row IsolationForest.
+    _sampled = len(df) > 50_000
+    work = df.iloc[::max(1, len(df) // 50_000)].head(50_000) \
+        if _sampled else df
+    X = work[numeric].apply(pd.to_numeric, errors="coerce")
     X = X.fillna(X.median())
     scaled = StandardScaler().fit_transform(X)
     model = IsolationForest(contamination=contamination, random_state=42)
     labels = model.fit_predict(scaled)
     scores = model.decision_function(scaled)  # lower = more anomalous
-    out = df.copy()
+    out = work.copy()
     out["anomaly_score"] = np.round(scores, 3)
     flagged = out[labels == -1].sort_values("anomaly_score")
     anomalies = flagged.head(top_n).copy()
     # Actionable: IDs first (so the row can be found in the source
     # system), then date/categories/measures, WHY it is unusual
     # (fields far from their median), and the next action.
-    medians = {c: float(pd.to_numeric(df[c], errors="coerce").median())
+    medians = {c: float(pd.to_numeric(work[c], errors="coerce").median())
                for c in numeric}
     iqrs = {}
     for c in numeric:
-        s_ = pd.to_numeric(df[c], errors="coerce")
+        s_ = pd.to_numeric(work[c], errors="coerce")
         iqrs[c] = float(s_.quantile(0.75) - s_.quantile(0.25)) or 1.0
     def _why(row):
         parts = []
@@ -840,7 +869,10 @@ def anomaly_detection(df: pd.DataFrame, contamination: float = 0.02,
     return {"ok": True, "columns_used": numeric, "anomaly_count": int((labels == -1).sum()),
             "total_rows": len(df), "table": anomalies,
             "summary": f"IsolationForest flagged {format_number((labels == -1).sum())} of "
-                       f"{format_number(len(df))} rows ({contamination:.0%} expected) "
+                       f"{format_number(len(work))} scored rows"
+                       + (f" (even sample of {format_number(len(df))} total)"
+                          if _sampled else "")
+                       + f" ({contamination:.0%} expected) "
                        f"as unusual using {', '.join(numeric)}.{share_text} "
                        "Table shows the most unusual rows with their IDs, "
                        "why each is unusual, and the verification action. "

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="margin:0;font-family:sans-serif">
+<div id="captcha"></div>
+<script>
+  // Minimal Streamlit custom-component protocol (no build step):
+  // announce readiness, receive the site key, render the v2 checkbox,
+  // and send the single-use token back as the component value.
+  // The secret key never reaches this page.
+  function send(type, data) {
+    window.parent.postMessage(
+      Object.assign({isStreamlitMessage: true, type: type}, data), "*");
+  }
+  function setValue(value) {
+    send("streamlit:setComponentValue", {value: value, dataType: "json"});
+  }
+  function setHeight(h) { send("streamlit:setFrameHeight", {height: h}); }
+
+  let rendered = false;
+  window.addEventListener("message", function (event) {
+    const msg = event.data;
+    if (!msg || msg.type !== "streamlit:render" || rendered) return;
+    rendered = true;
+    const siteKey = (msg.args && msg.args.site_key) || "";
+    if (!siteKey) { setHeight(0); return; }
+    window.onCaptchaLoad = function () {
+      grecaptcha.render("captcha", {
+        sitekey: siteKey,
+        callback: function (token) { setValue(token); },
+        "expired-callback": function () { setValue(""); },
+        "error-callback": function () { setValue(""); }
+      });
+      setHeight(84);
+    };
+    const script = document.createElement("script");
+    script.src = "https://www.google.com/recaptcha/api.js" +
+                 "?onload=onCaptchaLoad&render=explicit";
+    script.async = true; script.defer = true;
+    document.head.appendChild(script);
+    setHeight(84);
+  });
+  send("streamlit:componentReady", {apiVersion: 1});
+</script>
+</body>
+</html>
