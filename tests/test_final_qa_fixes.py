@@ -144,7 +144,7 @@ def test_forecast_and_insight_currency_symbols():
         assert 'contributes only ₹' in evidence
     src = Path('app.py').read_text()
     assert 'symbol=_money_symbol(df, fc_measure)' in src
-    assert '2026-12-26 visual-exports-final' in src
+    assert '2026-12-27 ab-calculator-removed' in src
 
 def test_plotly_axis_title_margin_and_currency_labels():
     # Regression: localhost screenshot clipped y titles ('ales (INR)',
@@ -249,7 +249,7 @@ def test_x_labels_angle_and_table_currency():
     assert any('<br>' in str(t) for t in fig3.layout.xaxis.ticktext)
     # App table contract: currency + explicit money columns.
     src = Path('app.py').read_text()
-    assert '2026-12-26 visual-exports-final' in src
+    assert '2026-12-27 ab-calculator-removed' in src
     assert 'money_columns=("predicted", "lower"' in src
     assert 'money_columns=("actual", "expected_median")' in src
     # HTML forecast + anomaly tables carry ₹ for money measures.

@@ -18,7 +18,7 @@ backtesting supports them.
 - Semantic confirmation screen: users can correct detected column
   meanings (sum / average / latest / category / date / identifier).
 - Statistical evidence layer: correlations, group-difference tests
-  with confidence intervals and effect sizes, A/B proportion tests.
+  with confidence intervals and effect sizes.
 - Saved dashboard templates (configuration only — never raw data).
 - Optional reCAPTCHA anti-bot gate (keys via secrets/env; disabled
   by default for local/demo use).

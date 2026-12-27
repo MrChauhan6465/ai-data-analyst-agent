@@ -11,7 +11,7 @@
 **Repository:** https://github.com/MrChauhan6465/ai-data-analyst-agent  
 **Built by:** [Vijaykumar Chauhan](https://www.linkedin.com/in/vijaykumarchauhan/) — Data Analyst & Data Science
 
-> **Verified proof:** 436 automated tests · 22/22 dataset/domain audit ·
+> **Verified proof:** 435 automated tests · 22/22 dataset/domain audit ·
 > exact call-center reconciliation (248,373 incoming = 221,234 answered
 > + 27,139 abandoned) · large-data benchmark in
 > `scripts/benchmark_large.py` · live demo verified end-to-end.
@@ -104,7 +104,7 @@ Capture instructions: [`docs/screenshots/README.md`](docs/screenshots/README.md)
 - **Semantic correction** — confirm or fix detected column meanings
   (sum / average / latest / category / date / identifier / ignore).
 - **Statistical evidence** — correlations, group-difference tests with
-  95% confidence intervals and effect sizes, A/B proportion tests.
+  95% confidence intervals and effect sizes.
   Significance is labelled as association, never causal proof.
 - **Power BI exports** — pack (cleaned CSV + DAX measures + Power
   Query M + schema + instructions) and an experimental Power BI

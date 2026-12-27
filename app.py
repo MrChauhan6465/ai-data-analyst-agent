@@ -58,7 +58,7 @@ from src.recaptcha import load_config as _recaptcha_config
 from src.recaptcha import verify_token as _recaptcha_verify
 from src.semantics import (ROLE_LABELS, ROLES, apply_overrides,
                            detected_roles)
-from src.stats import ab_test, stats_summary
+from src.stats import stats_summary
 from src.templates import (applicable_config, build_template,
                            parse_template, template_to_json)
 from src.powerbi import build_powerbi_pack
@@ -69,7 +69,7 @@ from src.ui_style import (DEFAULT_TEXT_SIZE, FONT_COLOR_PRESETS, FONTS,
                           contrast_ratio, is_readable, resolve_font_color,
                           DashboardCustomization, image_data_uri)
 
-BUILD_ID = "2026-12-26 visual-exports-final"
+BUILD_ID = "2026-12-27 ab-calculator-removed"
 st.set_page_config(page_title="AI Data Analyst Agent", layout="wide",
                    initial_sidebar_state="auto")
 st.session_state.setdefault("page", "upload")
@@ -1447,31 +1447,6 @@ def page_dashboard():
             _corr[_c] = _corr[_c].map(pretty_label)
         st.dataframe(format_table(_corr),
                      width="stretch", hide_index=True)
-    with st.expander("A/B test calculator (two proportions)"):
-        _ab1, _ab2, _ab3, _ab4 = st.columns(4)
-        _sa = _ab1.number_input("A successes", min_value=0, value=120,
-                                key="ab_sa")
-        _ta = _ab2.number_input("A total", min_value=1, value=1000,
-                                key="ab_ta")
-        _sb = _ab3.number_input("B successes", min_value=0, value=150,
-                                key="ab_sb")
-        _tb = _ab4.number_input("B total", min_value=1, value=1000,
-                                key="ab_tb")
-        if st.button("Run A/B test", key="ab_run"):
-            try:
-                st.session_state["ab_result"] = ab_test(
-                    int(_sa), int(_ta), int(_sb), int(_tb))["verdict"]
-                st.session_state["ab_inputs"] = (int(_sa), int(_ta),
-                                                 int(_sb), int(_tb))
-            except ValueError as exc:
-                st.session_state.pop("ab_result", None)
-                st.error(str(exc))
-        if st.session_state.get("ab_result"):
-            st.write(st.session_state["ab_result"])
-            if st.session_state.get("ab_inputs") != (
-                    int(_sa), int(_ta), int(_sb), int(_tb)):
-                st.caption("Inputs changed since this result — "
-                           "press Run A/B test to update.")
 
     st.subheader("🏭 Industry analytics")
     render_scope()

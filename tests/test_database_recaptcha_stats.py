@@ -16,7 +16,7 @@ from src.privacy import clear_data_session, clear_derived
 from src.recaptcha import RecaptchaConfig, load_config, verify_token
 from src.semantics import apply_overrides, detected_roles
 from src.analyzer import profile
-from src.stats import ab_test, correlation_table, group_difference
+from src.stats import correlation_table, group_difference
 from src.templates import (applicable_config, build_template,
                            parse_template, template_to_json)
 from src.workbook import excel_sheet_names, join_tables, load_excel_sheet
@@ -131,12 +131,6 @@ def test_group_difference_and_correlation():
     corr = correlation_table(df, ["sales", "profit"])
     assert corr.iloc[0]["r"] > 0.8
 
-
-def test_ab_test():
-    result = ab_test(120, 1000, 150, 1000)
-    assert result["rate_a"] == 0.12 and result["difference_pp"] == -3.0
-    with pytest.raises(ValueError):
-        ab_test(1, 0, 1, 10)
 
 
 # ----------------------------------------------------------- templates

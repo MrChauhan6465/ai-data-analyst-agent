@@ -1,6 +1,6 @@
 """Localhost defect round: forecast/pressure axis scale, blank insight
 column, stats headline metric, generic sales copy on Weather, Q&A
-currency, A/B persistence, Page-1 state, List-tables feedback/default,
+currency, Page-1 state, List-tables feedback/default,
 partial-month flag/truncation."""
 import os
 
@@ -88,7 +88,7 @@ def test_partial_flag_and_short_subtitle():
     assert "is a partial month in the data (to" not in " ".join(subs)
 
 
-def test_weather_dashboard_no_generic_sales_copy_and_ab_persists():
+def test_weather_dashboard_no_generic_sales_copy_and_no_ab_calculator():
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(APP, default_timeout=300).run()
     assert not at.exception, at.exception
@@ -107,17 +107,9 @@ def test_weather_dashboard_no_generic_sales_copy_and_ab_persists():
     assert "sales, profit, quantity" not in texts
     # Insights columns never blank: all three headings + content.
     assert "What is wrong" in texts and "What to do" in texts
-    # A/B result persists across a plain rerun.
-    at.button(key="ab_run").click().run()
-    assert not at.exception, at.exception
-    assert at.session_state["ab_result"]
-    at.run()
-    assert not at.exception, at.exception
-    assert at.session_state["ab_result"]
-    assert any(at.session_state["ab_result"] in m.value
-               for m in at.markdown)
-
-
+    # Standalone A/B calculator removed: stats come from data.
+    assert not any(b.key == "ab_run" for b in at.button)
+    assert any("Statistical evidence" in h.value for h in at.subheader)
 def test_list_tables_feedback_and_default_selection():
     from streamlit.testing.v1 import AppTest
     at = AppTest.from_file(APP, default_timeout=300).run()

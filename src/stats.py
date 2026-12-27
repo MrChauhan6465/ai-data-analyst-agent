@@ -1,5 +1,5 @@
 """Statistical evidence layer: correlations, group-difference tests,
-confidence intervals and A/B (two-proportion) tests.
+and confidence intervals.
 
 Plain-language verdicts with honest caveats: a p-value is not proof of
 cause, small samples are flagged, and effect size is always shown next
@@ -124,36 +124,6 @@ def group_difference(df: pd.DataFrame, measure: str, group_col: str,
             "p_value": float(p_value), "significant": bool(significant),
             "small_sample": bool(small), "verdict": verdict}
 
-
-def ab_test(success_a: int, total_a: int, success_b: int,
-            total_b: int) -> dict:
-    """Two-proportion z-test for A/B conversion-style questions."""
-    if min(total_a, total_b) <= 0:
-        raise ValueError("Both groups need a positive total.")
-    pa, pb = success_a / total_a, success_b / total_b
-    pooled = (success_a + success_b) / (total_a + total_b)
-    se = math.sqrt(pooled * (1 - pooled) * (1 / total_a + 1 / total_b))
-    if se == 0:
-        raise ValueError("No variation to test.")
-    z = (pa - pb) / se
-    p_value = 2 * (1 - _norm_cdf(abs(z)))
-    diff = pa - pb
-    se_diff = math.sqrt(pa * (1 - pa) / total_a
-                        + pb * (1 - pb) / total_b)
-    return {"rate_a": round(pa, 4), "rate_b": round(pb, 4),
-            "difference_pp": round(diff * 100, 2),
-            "ci_low_pp": round((diff - 1.96 * se_diff) * 100, 2),
-            "ci_high_pp": round((diff + 1.96 * se_diff) * 100, 2),
-            "z": round(z, 3), "p_value": float(p_value),
-            "significant": bool(p_value < 0.05),
-            "verdict": (f"A {pa:.1%} vs B {pb:.1%} "
-                        f"({diff * 100:+.2f} pp, 95% CI "
-                        f"{(diff - 1.96 * se_diff) * 100:+.2f} to "
-                        f"{(diff + 1.96 * se_diff) * 100:+.2f} pp, "
-                        f"p≈{p_value:.3g}) — "
-                        + ("significant." if p_value < 0.05
-                           else "not significant; collect more data "
-                                "before deciding."))}
 
 
 def stats_summary(df: pd.DataFrame, prof) -> dict:
